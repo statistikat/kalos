@@ -140,6 +140,20 @@ states to ulps (the log/level margins the battery decisions ride on), and
 `tests/test_x13_automatic_td.cpp` pins the resulting decision bits
 end-to-end.
 
+## Easter extension (21-I stage 2, cross-reference)
+
+The easter battery does not move the decision itself: `EasterDetectionModule`
+fires at the regAIC anchors, after `decide_transformation`, so the branch
+estimations above keep their pinned shapes (zero-movement verified twice — the
+stage-1 corpus replays byte-identically, `easter/tables/stage1-regression.txt`,
+and empty easter request data keeps the TD-extension shapes bit-for-bit). What
+a landed easter column does join is the design the later machines estimate on:
+per-round ATD arms, the refine/AMI loop and the final refit all carry it (the
+TD x easter interplay of one refiring round, qualified in
+`validation/evidence/native/calendar-detection/easter`). The LoP preadjustment
+chosen by the ATD step is untouched by the battery, so the log-branch Jacobian
+folding above is unaffected.
+
 ## Not delivered or claimed
 
 No promotion of `-2.0` (the comparison arrives as required request data;

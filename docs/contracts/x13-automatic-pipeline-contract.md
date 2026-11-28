@@ -87,6 +87,7 @@ calc:   log&&any(v<=0) -> error status
         regAIC                                     no-op: calendar/easter
                                                    tests null in scope
         ATD.atd0 (automaticTradingDays)            ATD step (21-I stage 1)
+        EAS.eas0 (easter spec live)                Easter step (21-I stage 2)
         checkMu(m, 1.96)         run_mean_controller (21-G; mean-added
                                  estimation = adapter row 3)
         if needOutliers && outliers.process(m, curva)==Changed:
@@ -103,7 +104,7 @@ calc:   log&&any(v<=0) -> error status
    │     if Changed && desc has outliers: removeVariable(isOutlier(v,true))
    │       + clearEstimation + needOutliers=true     (round vocabulary 12.9)
    │     [m.estimate]?; if stable && loop<=1: regAIC
-   │     ATD refire (21-I stage 1) unless stable && loop<=1
+   │     ATD + EAS refire (21-I stages 1-2) unless stable && loop<=1
    │   if needOutliers: outliers.process(m, curva) [detect_outliers 21-C
    │     + forward-add as Variables + fixing, §Vocabulary] + [estimate]?
    │   if outliers!=null && loop<=2: pass2(stable,m) else accept-refresh
@@ -231,8 +232,57 @@ TD-extended (transformation-decision contract, "TD extension"). Known
 residuals are recorded in the corpus README and the roadmap ledger (the
 degenerate clean corpus reproduces a pre-existing 21-H baseline gap; two
 TD-only runs sit at the refine/AMI ODM-boundary — ATD decision bits match
-everywhere, finals diverge). The easter battery and the refusal-ladder
-extension are stages 2-3 of 21-I and stay deferred.
+everywhere, finals diverge). The easter battery landed with 21-I stage 2
+("Easter step" below); the refusal-ladder extension is stage 3 and stays
+deferred.
+
+## Easter step (21-I stage 2)
+
+The `EasterDetectionModule` battery is wired as a candidate comparator with
+request data `use_easter_detection` (module gate), `easter_durations` (the
+decoder's TEST_ADD/Auto candidate list, default `{1, 8, 15}` — decoder offsets
+334-351) and `easter_estimation_eps` (the EAS builder default, 1e-5). It shares
+the decoder's one `AICcComparator` with the ATD step, so its threshold is
+`td_aicc_diff` (`regression.aicdiff`, 0 in the pinned fixtures). Firings sit at
+the two regAIC anchors next to the ATD step: `eas0` right after `atd0` (the two
+`IRegressionModule` tests of `regAIC`, calendar first), and one re-fire per
+round after the ATD re-fire inside the same skip guard.
+
+Each firing estimates the easter-stripped baseline (the live description with
+the moving-holiday variable removed — `desc0` in the decode) and then each
+candidate duration (the candidate descriptions copy `desc0`, so a landing round
+rebuilds from the stripped base), all on the live td state: the landed td/lp
+columns and the LoP preadjustment are untouched by the battery, and the ATD
+arms in turn carry an already-landed easter column (the TD × easter interplay
+of one refiring round). The candidate column is the qualified
+`easter_column(duration, pre_computed, -1, domain)`, named `easter [d]`.
+Selection is `jvm_aicc_select_best` (the `AICcComparator` array overload: the
+strict-`<` candidate loop keeps the earlier candidate on ties, a NaN candidate
+never displaces an incumbent, and the winner is taken against the baseline
+strictly, NaN answering -1). The winner replaces the live description and
+estimation wholesale, so a baseline win *removes* a previously landed easter
+variable; `AutoEasRecord` carries the JVM `Info` payload (candidate names,
+baseline `ll0`, per-arm `ll[]`) and the scalars `best`/`changed`/`duration`
+(the JVM's "old best" is the constant -1: `changed` iff `best >= 0`). The
+landed column enters the fitted design after the days-related block
+(`sortVariables` moving-holiday bucket), the final RegressionVariablesTest
+carries `movingHolidaysTest(1.96)` whenever the easter spec is live, and the
+landing attaches downstream as a `moving_holiday` calendar variable.
+
+Scope: the decoder's TEST_REMOVE shape (a single candidate plus a spec-carried
+easter column in the *initial* description, `X13ModelBuilder.initializeEaster`)
+stays outside the core domain — the flag maps to the TEST_ADD battery; the
+`e1rem` capture is corpus context only. The request exposes no easter *type*:
+the battery is the Gregorian `Easter` computus only, so the JVM's
+`JulianEaster`/`SCEaster` types cannot be requested at all — the I-5
+disposition (julian detection refused, no live caller). Qualification:
+`validation/evidence/native/calendar-detection/easter` (double-captured JVM
+Easter battery + native Tier-1 replays + generated tables); the pin test is
+`tests/test_x13_automatic_easter.cpp`, whose centerpiece replays each captured
+likelihood stream through `jvm_aicc_select_best` — the JVM's answers, including
+the `rsa5c/tdeff` out→in→out round flip, follow from the pinned stream. The
+one re-fire whose decision the full pipeline misses sits on the stage-1
+refine/AMI residual (corpus README), not on the battery.
 
 ## Scope envelope and fail-closed matrix
 
@@ -243,10 +293,11 @@ decomposition
 modes through the pinned forcing; a complete, finite input (missing-value
 interpolation is not part of the automatic description build); outlier
 span = full estimation domain, no exclusions; `transform.function=Auto`
-(the decoder builds the LogLevelModule only in that case); calendar,
-easter (test=Add semantics only) and user-variable detection
-**deferred/fail-closed** (21-I); automatic trading-days detection runs
-(21-I stage 1, "ATD step" below); `SeasonalityDetector` and the
+(the decoder builds the LogLevelModule only in that case); calendar
+and user-variable detection **deferred/fail-closed** (21-I); automatic
+trading-days detection runs (21-I stage 1, "ATD step" below) and so does the
+easter battery in its TEST_ADD/Auto decode shape (21-I stage 2, "Easter step"
+below); `SeasonalityDetector` and the
 `FRegressionTest` joint branch dead in the current jar and fail-closed at
 their unit surfaces; every module scalar required request data (nothing
 promoted — decisions 1-9 stay open per the roadmap ledger).
@@ -256,8 +307,10 @@ promoted — decisions 1-9 stay open per the roadmap ledger).
 | frequency != 12 | `unsupported:x13 automatic fit monthly series only` |
 | missing/non-finite observations | `unsupported:x13 automatic fit requires a complete finite series` |
 | sigma policy unset | `unsupported:x13 fit requires an explicit sigma policy` (shared) |
-| calendar/easter-detection/user detection requested | `unsupported:x13 automatic fit defers calendar/easter/TD/user detection (21-I)` |
+| calendar/user detection requested | `unsupported:x13 automatic fit defers calendar/easter/TD/user detection (21-I)` (string kept verbatim from stage 1; the gate itself covers only the calendar/user flags) |
 | `automatic_trading_days` requested | runs the machine (21-I stage 1, "ATD step" below; the narrowed gate) |
+| `use_easter_detection` requested | runs the machine (21-I stage 2, "Easter step" below; the same narrowed gate) |
+| `easter_durations` empty or outside 1..28, or `easter_estimation_eps` non-positive | `std::invalid_argument` (shape seam, beside the td clustering/eps check) |
 | outlier span narrower than the series | `unsupported:x13 automatic fit spans the full series only` |
 | selection-pass refusal | verbatim `unsupported:<stage>` (fit passthrough) |
 | JVM-throw chain outcomes (kernel `return null`) | `failed:<stage>` with the chain kept |

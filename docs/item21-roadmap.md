@@ -209,8 +209,9 @@ preadjust-vs-column fork + per-round re-fires) is wired into the automatic
 driver and replay-qualified against the frozen TD-only JVM battery —
 contract "ATD step (21-I stage 1)", corpus
 `validation/evidence/native/calendar-detection/`, pin test
-`test_x13_automatic_td`. The easter/CEDM-effect battery and the
-refusal-ladder extension are stages 2-3 and stay deferred.
+`test_x13_automatic_td`. The easter battery landed as stage 2
+(next ledger entry); the refusal-ladder extension is stage 3 and stays a
+maintainer decision.
 
 ### Z — integration and qualification
 
@@ -646,8 +647,71 @@ generated golden, pinned-decision margins >= 0.1); the ASan+UBSan
 estimation/automatic neighborhood is 5/5 with zero sanitizer diagnostics
 (strict direct rerun, `halt_on_error=1`); replay determinism 9/9
 byte-identical double runs (2.8-95 s/case, single thread, loadavg-
-bracketed in `tables/tier3-timing.txt`). The easter battery (stage 2) and
-the refusal-ladder extension (stage 3) stay deferred.
+bracketed in `tables/tier3-timing.txt`). The easter battery landed as
+stage 2 (next entry); the refusal-ladder extension (stage 3) stays a
+maintainer decision.
+
+**21-I stage 2 (2026-11-28) — the EasterDetectionModule battery landed; the
+automatic driver now runs easter detection in the decoder's TEST_ADD/Auto
+shape.** Request data `use_easter_detection` (the module gate),
+`easter_durations` (the decoder's candidate list, default {1, 8, 15}, decoder
+offsets 334-351) and `easter_estimation_eps` (1e-5); the threshold is the
+decoder's shared `AICcComparator` value `td_aicc_diff`. Firings sit at the two
+regAIC anchors beside the ATD step — `eas0` right after `atd0`, one re-fire per
+round after the ATD re-fire inside the same skip guard — and each firing
+compares the easter-stripped baseline against the candidate durations (the
+candidate descriptions copy the stripped base, so a landing round rebuilds from
+it) on the live td state: the landed td/lp columns and the LoP preadjustment
+ride through untouched and the ATD arms carry an already-landed easter column
+(the TD × easter interplay of one refiring round). Selection is the extracted
+`kalos::jvm_aicc_select_best` seam — the `AICcComparator` array overload with
+its exact bytecode semantics (unconditional first-candidate accept, dcmpg NaN
+skips, strict gate against the baseline) — shared by the driver and the pin
+test, so every pinned decision is derived from the pinned likelihood stream,
+never a literal outcome. A baseline win *removes* a previously landed easter
+variable (the JVM replaces description and estimation wholesale);
+`AutoEasRecord` carries the JVM `Info` payload and the landing enters the
+design after the days-related block, attaches downstream as a `moving_holiday`
+calendar variable, and puts `movingHolidaysTest(1.96)` on the final
+RegressionVariablesTest. The TEST_REMOVE decode shape (spec-carried column,
+decoder offsets 312-325 plus `X13ModelBuilder.initializeEaster`) stays outside
+the native domain — the flag maps to the Add battery; the request exposes no
+easter type, so the JVM's JulianEaster/SCEaster computus cannot be requested
+(the I-5 disposition). Evidence: `validation/evidence/native/calendar-detection/easter`
+(double-captured JVM battery, 12 cells byte-identical modulo the timing line,
+cross-checked against the independent m16-p7 capture; native Tier-1 replays;
+javap decode set; generated tables). Replay qualification: ATD decision bits
+12/12, EAS decision bits 17/18 — the single miss (rsa5c/tdeff round1.eas) sits
+on the stage-1 refine/AMI ODM-boundary state, proven easter-independent (the
+JVM round-1 ATD ssq is identical with and without the easter leg, and the
+native round-1 values are byte-equal to the frozen stage-1 replay); the flip
+case rsa5c/tdeff runs −1 → 0 → −1 with margins 2.0876 / 21.0521 / 0.768981 and
+is reproduced bit-for-bit from the captured streams through the machine's own
+comparator, with the full pipeline answering the flip rounds exactly like the
+JVM; state-clean streams agree within 81 ulp (ssq) / 24 ulp (aicc) with every
+decision bit equal; finals bit-exact on rsa4/tdeff, rsa5c/air, eonotd/air and
+5 ulp on rsa5c/tdeff; `rsa4/air` is the stage-1 `td7noe/air`-class borderline
+AO outlier (accepted at |t| = 3.9015 against cv 3.8898377639404154, margin
+0.0117; all ATD/EAS bits and paired likelihoods agree) and the clean corpus
+and eonotd/tdeff keep their recorded pre-existing gaps, all pinned as native
+baselines, never as JVM claims. Zero movement: the stage-1 corpus replays
+byte-identically (11/11) and the 102 existing tests are value-identical with
+the deferred-gate pin row narrowed to calendar/user. Lanes: ctest 103/103
+Release+OpenMP and 103/103 serial (new pin test `test_x13_automatic_easter`,
+529 checks, 225 s / 200 s; td test 173 s / 148 s); replay determinism 12/12
+captures, 12/12 native replays and 9/9 cost-lane double runs byte-identical;
+the load-bracketed cost lane puts the marginal battery cost over the TD-only
+machine at -2.9 to +0.3 s per full fit (median +0.1 s) — inside the noise of
+the estimation-dominated pipeline (roadmap cost anchor O(0.1-1 s)); the
+ASan+UBSan automatic/estimation neighborhood is strict-clean
+(`halt_on_error=1`) — and the strict lane earned its keep: it caught that the
+new test's `check()` helper printed failures without incrementing `g_failures`
+(a dropped line; the sibling harnesses do increment), together with one wrong
+dead-zone expectation (at `aicDiff = 1` only (99, 100] is refused, so a 98.9
+candidate wins). Both were fixed and both ctest lanes re-run green on the
+corrected harness. Pin test `tests/test_x13_automatic_easter.cpp` (ctest 103).
+The stage-3 refusal-ladder extension (wiring rsa4/rsa5c-style specs through
+the wrapper, which still does not set the flags) stays a maintainer decision.
 
 ## Non-goals
 
