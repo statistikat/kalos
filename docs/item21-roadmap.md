@@ -713,6 +713,83 @@ corrected harness. Pin test `tests/test_x13_automatic_easter.cpp` (ctest 103).
 The stage-3 refusal-ladder extension (wiring rsa4/rsa5c-style specs through
 the wrapper, which still does not set the flags) stays a maintainer decision.
 
+**21-I stage-3 prerequisite (2026-11-29) — the M13-P5 y_ef attach lands on the
+landed automatic calendar; the disclosed surface-invariant is settled at the core
+and the TrendConstant column is corrected to the sparse `UnitRoots.D` reading.**
+
+rkalos 0.1.0.9038 disclosed (IMPLEMENTATION_STATUS, INVARIANT DISCLOSED): the
+`x13_automatic_forecast_errors` rebuild ignored the 21-I landed-calendar columns,
+so an ATD-on request with a landed td variable and a forecast horizon answered
+`invalid X-13 automatic regression surface`; the disclosure bound "SLICE 3 MUST
+settle this before admitting forecast-bearing templates". Settled here at the
+core. `AutoCalendarLanding` now carries the column-generation parameters
+(`td_clustering`, `td_lp_column`, `easter_duration`; JVM provenance documented at
+the struct), and the entry regenerates the landed td/lp/easter columns over the
+forecast-extended domain through the same pinned `calendar_generation` mirrors
+the landing estimation ran on — the JVM forecast design is
+`regressionMatrix(domain.extend(0, h))` (`RegSarimaModel.internalForecasts`,
+bytecode offsets 118-124), the calendar variables computing their own future
+rows; the LoP preadjust arm carries its leap factors INSIDE the response before
+the log (`regY()` removes the preadjusted effect from the transformed series;
+the effect enters the forecasts only, never the standard errors, offsets
+183-279). No fallback, no degraded-surface substitution: the entry consumes
+exactly the final landed surface the estimation produced.
+
+The pairing surfaced a second, independent defect in the same entry:
+`trend_constant_column` built the mean-correction column from the BINOMIAL
+`difference_polynomial(d, bd)`, but the JVM `TrendConstantFactory.FACTORY` column
+is the zero-seeded step response of the SPARSE `UnitRoots.D(d) ·
+UnitRoots.D(12, bd)` — `javap UnitRoots` `D(int)` builds `[0] = 1, [k] = -1`
+(`fromDegree(k)`), and `D(period, 0)` is `Polynomial.ONE` — the two readings
+coincide only for `d + bd <= 1`. At d = 2 the sparse column steps in pairs
+(0, 0, 1, 1, 2, 2, ...) while the binomial reading grows quadratically: the
+package-private `TrendConstantFactory` probe and the td7noe/tdeff extended-design
+rows (374 ... 468, 481) pin the sparse class against a 46,332-class binomial
+value. The function is private to this entry, so every frozen estimation lane is
+untouched BY CONSTRUCTION — and the Tier-A zero movement below is the proof, not
+an assumption. The pairing also settled the reference's response-side semantics:
+the native rebuild (raw a1, in-sample leap factors on the preadjust arm, then
+the pinned log) is BIT-equal to `transformedSeries()` word for word on all eight
+cells (144/156 words), and the JVM y_ef words are invariant under four probe
+orderings (pure `getData`, assertion, dmx and witness sections), so no
+capture-order artifact can hide in the reference.
+
+Evidence: `validation/evidence/native/x13-automatic-ef-calendar` — doubled
+capture both sides (21 cells each, run1 == run2 byte-identical modulo the JVM
+probe's own timing line), the JVM side the verbatim `getData("y_ef(h)")` battery
+(asserted word-identical to
+`getPreprocessing().forecasts(h).getForecastsStdev()`), the native side the
+patched-library `yef_capture` verbatim including the covariance and response
+witness lines; drivers, the ARMA decimal-swap witness and the design-row pairing
+script are frozen in `drivers/`. Eight cells qualify (JVM landing == native
+landing); three refusals lifted (td2noadj/air, rsa4/tdeff, rsa5c/air); the
+disqualified shapes (rsa4/air, rsa5c/tdeff, td7noe/air landing-level divergences
+and the recorded model-gap families) are documented in the panel README, never
+re-pinned. Tier B (worst relative, h in {1, 7, 12}): seven standard cells at the
+engine floor (worst 1.154e-13; the air family 1.8-7.9e-15, the P5 achieved class
+1.86e-14 repeats) and the (2,2,1)(0,1,1) tdeff shape — seasonal MA at
+|1 + bq| = 1.2555e-5 inside the unit circle, d = 2 — at 4.033e-12 on BOTH
+witnesses (td2noe/tdeff and its identical-landing rsa4/tdeff twin). The shape's
+witness lines prove every SE input bit-equal (response BIT, extended dmx
+calendar columns BIT on all seven calendar-bearing cells, coefficients BIT, ssq
+BIT, covariance BIT or worst 2.4e-14, the ARMA decimal swap moving nothing), so
+the residual is each engine's own rounding in the SE recursion amplified by the
+shape's conditioning ~1/|1 + bq| ~ 8e4 — an attribution, measured, not an
+expanded tolerance: the 1e-12 gate stands for every standard shape and the
+ill-conditioned class carries its own measured 5e-12 budget (achieved 4.033e-12,
+deterministic). Tier A zero movement: the frozen TD-only (11/11) and easter
+(12/12) decision-stream replays are byte-identical on the patched library with
+run1 == run2 23/23, and the 103 existing tests are value-identical. Lanes: ctest
+104/104 Release+OpenMP (303.1 s) and 104/104 serial (295.6 s; the new pin at
+161.0/154.9 s); the ASan+UBSan estimation/automatic neighborhood (oracle,
+horizon, diagnostics, iforecast, the new pin) is strict-clean
+(`halt_on_error=1`, 5/5, 2533 s bracketed); the new pin test doubles
+byte-identical (2806 checks, 290 s single-thread serial double, load-bracketed).
+Pin test `tests/test_x13_automatic_ef.cpp` (ctest 104). Downstream: the rkalos
+re-vendor (0.1.0.9039) retires the INVARIANT DISCLOSED paragraph — the core-side
+settlement this entry records is its precondition; the stage-3 wrapper refusal
+ladder and the persephone3 admission stay maintainer decisions.
+
 ## Non-goals
 
 No TRAMO/SEATS (items 23/24), no benchmarking/diagnostics (item 25), no
