@@ -36,6 +36,36 @@ int main() {
     assert(std::abs(finite_covariance(0, 1) - (1.1 / 26 + .03)) < 1e-12);
     assert(std::abs(finite_covariance(1, 1) - (.25 / 26 + .17)) < 1e-12);
 
+    // A zero-variance first-state observation leaves the reduced factor
+    // triangular. Verify its loading against the general projection, then
+    // check that the following prediction retains the surviving direction.
+    {
+        detail::FiniteStateFactor reduced(DenseMatrix(3, 3, {4, -1, 0, -1, 1, 0, 0, 0, 0}));
+        reduced.compress_to_stationary_block(2);
+        const std::vector<double> observation{1, -0.0};
+        const auto reference = reduced.observation(observation, 0);
+        long double variance;
+        std::vector<double> pz, loading;
+        reduced.observation_into(observation, 0, variance, pz, loading, {});
+        assert(variance == reference.variance && pz == reference.pz);
+        assert(loading[1] == 0 && !std::signbit(loading[1]));
+        const auto before = reduced.covariance();
+        const std::vector<double> gain{pz[0] / reference.variance, pz[1] / reference.variance};
+        const double remaining = before(1, 1) - pz[1] * pz[1] / reference.variance;
+        const std::size_t count = reduced.compression_count();
+        assert(rejects([&] {
+            reduced.update_from_loading(gain, loading, 0, [] { throw std::runtime_error("stop"); });
+        }));
+        assert(reduced.covariance().values() == before.values());
+        reduced.update_from_loading(gain, loading, 0, {});
+        assert(reduced.compression_count() == count + 1);
+        reduced.predict(DenseMatrix(2, 2, {0, 0, 1, 0}), DenseMatrix(2, 1, {1, .25}));
+        const auto predicted = reduced.covariance();
+        assert(std::abs(predicted(0, 0) - (remaining + 1)) < 1e-12);
+        assert(std::abs(predicted(0, 1) - .25) < 1e-12);
+        assert(std::abs(predicted(1, 1) - .0625) < 1e-12);
+    }
+
     // An interrupted QR must leave the previous factor usable, even after
     // LAPACK has overwritten its reusable input. Retry with a different shape.
     {
