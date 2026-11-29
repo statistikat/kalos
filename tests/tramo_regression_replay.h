@@ -139,20 +139,6 @@ inline void replay_ms(Reporter& rep, const kalos::test::JvmRtMsCase& c) {
     r.free_parameters = c.free_parameters;
     r.estimation_domain = c.estimation_domain;
     r.ami_outliers = c.ami_outliers;
-    if (c.refuse) {
-        // D11 envelope: the unit refuses non-monthly rows (the JVM itself
-        // computes them - the corpus records the quarterly row as inert
-        // ground truth).
-        bool threw = false;
-        try {
-            (void)kalos::tramo_model_statistics(r);
-        } catch (const std::invalid_argument&) {
-            threw = true;
-        }
-        ++rep.checks;
-        if (!threw) rep.fail(std::string(c.id) + ": expected D11 refusal");
-        return;
-    }
     const kalos::TramoModelStatistics s = kalos::tramo_model_statistics(r);
     check_int(rep, c.id, "built", s.built ? 1 : 0, c.built);
     check_bits(rep, c.id, "lb", s.ljung_box, as_double(c.lb));
@@ -520,7 +506,7 @@ inline void replay_synthetic(Reporter& rep) {
     // Envelope refusals.
     {
         TramoModelStatisticsRequest r;
-        r.annual_frequency = 4;
+        r.annual_frequency = 6;
         r.residuals = {1.0, 2.0};
         bool threw = false;
         try {
@@ -528,7 +514,7 @@ inline void replay_synthetic(Reporter& rep) {
         } catch (const std::invalid_argument&) {
             threw = true;
         }
-        if (!threw) rep.fail("quarterly D11 refusal");
+        if (!threw) rep.fail("unsupported frequency refusal");
         r.annual_frequency = 12;
         r.residuals.clear();
         threw = false;

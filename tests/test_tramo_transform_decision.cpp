@@ -143,7 +143,7 @@ void rejection_matrix() {
     expect_throw("non-monthly period", [&] {
         kalos::TramoTransformDecisionRequest r;
         r.values = ok;
-        r.period = 4;
+        r.period = 6;
         r.precision = 1e-5;
         r.log_preference = 0.0;
         kalos::decide_tramo_transform(r);

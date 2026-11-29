@@ -167,7 +167,7 @@ void refusals(const TramoFitResult& fit) {
         throw std::runtime_error("bridge accepted an invalid or out-of-envelope fit");
     };
     refuses([](auto& f) { f.status = "refused:d10-calendar"; });
-    refuses([](auto& f) { f.builder.annual_frequency = 4; });
+    refuses([](auto& f) { f.builder.annual_frequency = 6; });
     refuses([](auto& f) { f.builder.estimation_length--; });
     refuses([](auto& f) { f.builder.missing = {1}; });
     refuses([](auto& f) { f.builder.preadjustment = tramo_lop::leap_year; });

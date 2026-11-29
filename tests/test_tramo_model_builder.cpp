@@ -99,8 +99,7 @@ void replay_case(const golden_tmb::Case& c) {
     // 1. request echo against the live TramoSpec getter lines.
     expect_eq(tmbreplay::format_req(parsed), to_lines(c.req, c.nreq), id + " req");
 
-    if (c.reject) {
-        // Non-monthly record case: the JVM built it; the unit refuses (D11).
+    if (c.reject && parsed.req.annual_frequency != 4) {
         expect_throw(id + " refusal", [&] { kalos::build_tramo_model(parsed.req); });
         return;
     }

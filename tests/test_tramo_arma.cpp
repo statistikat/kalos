@@ -98,23 +98,8 @@ int main() {
 
     int replayed = 0;
     for (const auto& c : kalos::test::kArmaCases) {
-        if (c.replay) {
+        if (c.replay || c.period == 4) {
             replayed += replay_case(c);
-        } else if (c.period != 12) {
-            // D11 refusal: the unit never runs the machine on a non-monthly
-            // request.
-            TramoArmaSelectionRequest r;
-            r.residuals = to_values(c.res, c.nres);
-            r.nobs = c.nobs;
-            r.period = c.period;
-            bool refused = false;
-            try {
-                kalos::select_tramo_arma(r);
-            } catch (const std::invalid_argument&) {
-                refused = true;
-            }
-            CHECK(refused);
-            ++replayed;
         } else {
             // Record only: the pinned JVM failed upstream of the unit
             // (olsResiduals threw); the residual hand-over does not exist.

@@ -118,7 +118,7 @@ void check_components(const golden_swk::Case& c, const std::string& stage,
         || token != "vals"
         || type != types.at(static_cast<std::size_t>(row.component))
         || kind != kinds.at(static_cast<std::size_t>(row.information))
-        || row.start_year != year || row.start_month != position + 1
+        || row.start_year != year || row.start_month != position * (12 / c.freq) + 1
         || row.values.size() != length) {
       fail(c.id, stage + " component key, domain or length differs: " + type + " " + kind);
       return;

@@ -13,8 +13,8 @@ the three SeatsResults domains (dom actual|backcast|forecast) and the init /
 final decomposition rows in the fixed (ComponentType x ComponentInformation)
 enumeration.
 
-The four refused requests cover quarterly frequency, Kalman smoothing and
-zero innovation variance. The other 32 cases retain their captured outcomes,
+The three refused requests cover Kalman smoothing and zero innovation
+variance. The other 33 cases retain their captured outcomes,
 including a successful monthly airline retry and the degenerate fixMa error.
 
 Out of scope and NOT emitted (see the contract): the case/toolkit/v.*/model/
@@ -62,7 +62,7 @@ def cstr(s):
 def refusal_reason(c, var, mean, orders):
     """The unit's check order (seats_extract_wk): frequency, method,
     variance, Noisy mode, approximation_required."""
-    if int(c["freq"]) != 12:
+    if int(c["freq"]) not in (4, 12):
         return REASON_FREQ % int(c["freq"])
     if c["method"] == "KalmanSmoother":
         return REASON_KALMAN

@@ -555,7 +555,7 @@ void t01_status_matrix() {
   // monthly only (first gate after the empty-series throw)
   {
     kalos::X13AutomaticRequest r = baseline(24);
-    r.frequency = 4;
+    r.frequency = 6;
     r.seasonal.assign(4, kalos::X11SeasonalRequest::msr);
     const kalos::X13AutomaticFitResult res = kalos::x13_automatic_fit(r);
     check_eq_s(res.status, "unsupported:x13 automatic fit monthly series only",
@@ -566,7 +566,7 @@ void t01_status_matrix() {
   // freq gate beats the later shape throws (first_period, seasonal size)
   {
     kalos::X13AutomaticRequest r = baseline(24);
-    r.frequency = 4;
+    r.frequency = 6;
     r.first_period = 99;
     r.seasonal.assign(3, kalos::X11SeasonalRequest::msr);
     kalos::X13AutomaticFitResult res;
@@ -743,7 +743,7 @@ void t02_shape_throws() {
   {
     kalos::X13AutomaticRequest r = baseline(24);
     r.input.clear();
-    r.frequency = 4;
+    r.frequency = 6;
     r.seasonal.assign(4, kalos::X11SeasonalRequest::msr);
     bool threw = false;
     try {
