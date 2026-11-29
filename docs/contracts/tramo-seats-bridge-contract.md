@@ -328,3 +328,50 @@ returns `no_requested_predictions`. The public RSA3 entry point uses this
 same projection on the model it identified. The RSAfull evidence covers
 the 26 models refitted from their independently selected descriptions.
 [Forecast reference](../../validation/evidence/native/tramo-seats-bridge/rsafull-forecast-errors-x86_64.txt)
+
+## Effective-horizon echo (2026-11-29)
+
+The TRAMO-SEATS pipeline envelope now carries the effective-horizon echo
+pair `effective_backcast`/`effective_forecast`, mirroring the X-13
+mechanism of the rsa3-gap era (the `X13FitResult.backcast/forecast`
+provenance fields the automatic driver sets from its normalized horizons,
+which the rkalos bridge exposes as `effective_backcast`/
+`effective_forecast`). The entry-point counts follow the existing SEATS
+sign convention — a negative count is |h| annual frequencies, the same
+normalization the X-13 driver applies to its request horizons (item
+21-H.4) — and the echo carries the converted month counts the kernel
+actually ran: the WK kernel's own values from `extrap()`
+(`seats_extract_wk.cpp`), recorded on `seats_extract_wk_result` where the
+extraction completes and mirrored to `tramo_seats_pipeline_result` by the
+shared `extract_and_merge` path, so every entry point
+(`run_tramo_seats_pipeline`, `run_tramo_seats_rsa0`, `run_tramo_seats_rsa1`,
+`run_tramo_seats_rsa3`, `run_tramo_seats_rsafull`) states what ran. The
+echo is fail-closed: results that ran no extraction (error status rows,
+the null-decomposition outcome, the mirrored mid-run aborts) keep 0/0 —
+the pair states what the engine used, never what was requested, and no
+value is invented.
+
+Live anchors (2026-11-29, host-move path
+`/data/home/kowa/R/x86_64-pc-linux-gnu-library/4.5`, pinned jars
+SHA-verified). The rjd3 TRAMO-SEATS templates (DEFAULT, RSA0, RSA1, RSA3,
+RSAfull) all carry `seats.nfcasts = -2`, `seats.nbcasts = 0`
+(`DecompositionSpec.DEF_FORECASTS = -2`, `DEF_BACKCASTS = 0`) and the
+RSA0 template fit of `fit_tr0_air` produces 24 forecast and 0 backcast
+finals — the |h| x 12 conversion in months. The spec accepts overrides
+(`DecompositionSpec.toBuilder().forecastCount(...).backcastCount(...)`):
+(nfcasts=1, nbcasts=3) produces 1/3, (6, 0) produces 6/0 and (24, 0)
+reproduces the template default's 24/0. The native lane matches: the
+defaults echo 0/24 on all six RSA0 pin cases (the same horizon the frozen
+60-row product panels pin), `(3, -1)` echoes 3/12 and `(0, 6)` echoes 0/6
+with the produced series rows exactly matching the echo, and the
+positive-literal (0, 24) run replays the default product bit-identically.
+
+Qualification: the WK replay test ties the echo to the JVM-pinned dom-row
+counts on every completed case and pins 0/0 on every mirrored error row;
+the bridge pipeline replay pins the echo against the corpus horizons
+(including the 3-backcast/6-forecast `fit_multi` profile); the RSA0 test
+pins the default 0/24 and the override probes above. The X-13 lanes are
+untouched — the change set contains no X-13 file and the horizon pins
+replay value-identical. The consumer-side mirrors (rkalos bridge
+exposure, rkalos re-pin, the reference-backend envelope on the
+persephone3 side) are a follow-up batch.

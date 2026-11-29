@@ -132,6 +132,55 @@ void refusals() {
     values.back() = std::numeric_limits<double>::quiet_NaN();
     check_refused(values, 1);
 }
+
+// Effective-horizon echo against explicitly overridden counts (live-measured
+// against the kernel; the JVM template-fit reference carries seats.nfcasts=-2
+// with zero backcasts and produces exactly the default's 24/0 finals). The
+// echo pair mirrors the X-13 effective_backcast/effective_forecast mechanism:
+// month counts the engine ran, a negative request count meaning |h| annual
+// frequencies.
+void echo_overrides(const std::vector<double>& series, int year, int month) {
+    using namespace kalos;
+    const auto check_run = [](const char* label, const tramo_seats_rsa0_result& r,
+                              int expected_backcasts, int expected_forecasts) {
+        check(r.decomposition.extraction.fact("status") == "ok", label);
+        check(r.decomposition.effective_backcast == expected_backcasts &&
+                  r.decomposition.effective_forecast == expected_forecasts,
+              std::string(label) + " echo");
+        check(r.decomposition.extraction.effective_backcast == expected_backcasts &&
+                  r.decomposition.extraction.effective_forecast == expected_forecasts,
+              std::string(label) + " kernel echo");
+        // The echo states what ran: tie it to the produced series rows.
+        std::size_t nb = 0, nf = 0;
+        for (const auto& row : r.decomposition.finals) {
+            if (row.component != seats_component::series) continue;
+            if (row.information == seats_information::backcast) nb = row.values.size();
+            if (row.information == seats_information::forecast) nf = row.values.size();
+        }
+        check(nb == static_cast<std::size_t>(expected_backcasts) &&
+                  nf == static_cast<std::size_t>(expected_forecasts),
+              std::string(label) + " produced domain");
+    };
+    // A negative forecast count is |h| annual frequencies; positive backcasts
+    // pass through unchanged.
+    check_run("three backcasts one year forecast", run_tramo_seats_rsa0(series, year, month, 3, -1), 3, 12);
+    check_run("six month forecast", run_tramo_seats_rsa0(series, year, month, 0, 6), 0, 6);
+    // The positive literal equal to the template default runs the same product.
+    const auto literal = run_tramo_seats_rsa0(series, year, month, 0, 24);
+    check_run("two years as a positive count", literal, 0, 24);
+    const auto def = run_tramo_seats_rsa0(series, year, month);
+    check(literal.decomposition.finals.size() == def.decomposition.finals.size(), "default override parity rows");
+    for (std::size_t i = 0; i < def.decomposition.finals.size(); ++i) {
+        const auto& a = def.decomposition.finals[i];
+        const auto& b = literal.decomposition.finals[i];
+        check(a.component == b.component && a.information == b.information &&
+                  a.start_year == b.start_year && a.start_month == b.start_month &&
+                  a.values.size() == b.values.size(),
+              "default override row identity");
+        for (std::size_t j = 0; j < a.values.size(); ++j)
+            check(exact(a.values[j], b.values[j]), "default override value");
+    }
+}
 }  // namespace
 
 int main() {
@@ -145,6 +194,8 @@ int main() {
     std::ifstream residuals(KALOS_RSA0_RESIDUALS);
     std::size_t cases = 0, rows = 0, values = 0, index = 0;
     kalos::tramo_seats_rsa0_result result;
+    std::vector<double> echo_input;
+    int echo_year = 0, echo_month = 0;
     std::string id;
     for (std::string line; std::getline(input, line);) {
         std::istringstream row(line);
@@ -162,7 +213,17 @@ int main() {
             std::vector<double> series(count);
             for (auto& v : series) v = read_bits(row);
             result = kalos::run_tramo_seats_rsa0(series, year, month);
-            if (id == "fit_tr0_air") check_general_forecast(result.preprocessing);
+            // The template defaults echo the JVM horizon: zero backcasts and
+            // two years of forecasts (seats.nfcasts=-2, the |h| x 12 rule).
+            check(result.decomposition.effective_backcast == 0 &&
+                      result.decomposition.effective_forecast == 24,
+                  id + " default effective horizon echo");
+            if (id == "fit_tr0_air") {
+                echo_input = series;
+                echo_year = year;
+                echo_month = month;
+                check_general_forecast(result.preprocessing);
+            }
             check_residuals(id, result.preprocessing, residuals);
             check_forecast_errors(id, result, forecast_errors);
         } else if (key == "fit") {
@@ -194,6 +255,8 @@ int main() {
     }
     check(cases == 6 && rows == 60 && values == 3960 && index == result.decomposition.finals.size(),
           "incomplete public RSA0 reference");
+    check(!echo_input.empty(), "missing fit_tr0_air input for the echo probes");
+    echo_overrides(echo_input, echo_year, echo_month);
     refusals();
     std::cout << cases << " raw fits, " << rows << " dated product rows, " << values << " bit-exact values\n";
 }

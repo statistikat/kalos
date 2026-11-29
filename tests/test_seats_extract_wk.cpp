@@ -215,6 +215,26 @@ int main(int argc, char** argv) {
       continue;
     }
     const auto& got = result.facts();
+    // Effective-horizon echo (2026-11-29): on a completed extraction it equals
+    // the JVM-pinned dom row counts; whenever no extraction ran (the mirrored
+    // error status rows) it stays 0/0 - the echo states what ran, never what
+    // was requested.
+    if (result.fact("status") == "ok") {
+      const auto dom_count = [&result](const char* key) -> int {
+        std::istringstream rest(result.fact(key));  // "n <count> start <year> <pos>"
+        std::string label;
+        int count = -1;
+        return (rest >> label >> count && label == "n") ? count : -1;
+      };
+      const int nf = dom_count("dom forecast"), nb = dom_count("dom backcast");
+      ++g_checks;
+      if (nf < 0 || nb < 0 || nf != result.effective_forecast || nb != result.effective_backcast)
+        fail(c.id, "effective horizon echo differs from the pinned dom rows");
+    } else {
+      ++g_checks;
+      if (result.effective_backcast != 0 || result.effective_forecast != 0)
+        fail(c.id, "nonzero effective horizon without an extraction");
+    }
     check_components(c, "init", result.initial_components());
     check_components(c, "final", result.final_components());
     if (std::string(c.id) == "x_airline") {

@@ -269,6 +269,16 @@ int main() {
             }
             const auto product = run_tramo_seats_pipeline(fit, m.backcasts, m.forecasts);
             assert(product.extraction.fact("status") == "ok");
+            // Effective-horizon echo (2026-11-29): the month counts the kernel ran,
+            // with the SEATS sign convention resolved (a negative count is |h|
+            // annual frequencies, the same normalization the X-13 driver's
+            // fit.backcast/forecast echo applies).
+            const auto months = [](int count) { return count < 0 ? -count * 12 : count; };
+            ok &= product.effective_backcast == months(m.backcasts) &&
+                  product.effective_forecast == months(m.forecasts) &&
+                  product.extraction.effective_backcast == months(m.backcasts) &&
+                  product.extraction.effective_forecast == months(m.forecasts);
+            if (!ok) std::cout << m.id << " effective horizon echo mismatch\n";
             ok &= product.extraction.model_changed == m.approximation;
             ok &= check_rows(product.extraction.final_components(), m.wk, m.id + " WK");
             ok &= check_rows(product.finals, m.merged, m.id + " native pipeline");

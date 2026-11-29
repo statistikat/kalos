@@ -5790,3 +5790,86 @@ nothing to re-pin: the rkalos 9036-suite and pykalos re-pin batches expect
 zero movement from this slice by construction (byte-identical outputs on
 every shape), and the item-29 corpus goldens replay unchanged as pinned
 above.
+
+## TRAMO effective-horizon echo extension (queued optional items, user-authorized "continue with the queued optional items" 2026-11-29): the effective_backcast/effective_forecast echo pair lands on the TRAMO-SEATS pipeline envelope — 2026-11-29
+
+The rsa3-gap era added the effective-horizon echo pair to the X-13
+envelopes (the spec echo stating what actually ran); the persephone3
+ledger recorded the asymmetry — the native TRAMO lane runs effective
+horizons while its envelope echoes nothing. This slice extends the pair
+to the TRAMO path so both routes state what ran, kalos-side only.
+
+Live inventory first (TRAMO rule; the original phantom came from grepping
+a nonexistent tramo.nfcasts — the REAL field is seats.nfcasts). The x13
+mechanism: the request horizons are normalized at the automatic driver
+(`src/x13_automatic.cpp:2799-2801`, `count < 0 -> |count| x
+kAnnualFrequency`) and the converted month counts are echoed to
+`X13FitResult.backcast/forecast` (`src/x13_automatic.cpp:2496-2501`,
+fields at `include/kalos/x13_fit.hpp:94`) before the composition consumes
+them; the fixed `x13_fit` echoes its request under the {0,0} domain
+(`src/x13_fit.cpp:65`); rkalos exposes the pair as `effective_backcast/
+effective_forecast` (`src/rcpp_x13_automatic.cpp:287-288`) and the R pins
+carry the months (the estimated lane pins c(0L, 12L) for the -1 template
+request, `inst/tinytest/test-native-x13-estimated.R:17`). The TRAMO side
+as-is: the entry points take `backcast_count = 0, forecast_count = -2`
+(`include/kalos/tramo_seats_pipeline.hpp`) and the WK kernel converts via
+`extrap()` (`src/seats_extract_wk.cpp:626-631`, called at 759-760 — the
+same |h| x period rule), but a compile probe against the envelope
+reports `tramo_seats_pipeline_result has no member named
+effective_backcast/effective_forecast` — the absence, live. JVM anchor
+(fresh JDK 21.0.11, the six pinned 3.9.0 jars SHA-verified from the
+moved host path `/data/home/kowa/R/x86_64-pc-linux-gnu-library/4.5` —
+host-move noted 2026-11-29, the briefed `/data/home/R/...` is gone): all
+five TramoSeatsSpec templates carry `seats.nfcasts = -2, seats.nbcasts =
+0` (DEF_FORECASTS = -2, DEF_BACKCASTS = 0), the RSA0 template fit of
+fit_tr0_air produces exactly 24 forecast and 0 backcast finals, and the
+spec accepts overrides — (nfcasts=1, nbcasts=3) -> 1/3, (6, 0) -> 6/0,
+(24, 0) -> 24/0. The native lane matches its JVM anchor end to end
+(fit_tr0_air): defaults produce forecast=24/backcast=0, (3, -1) produces
+12/3, (0, 6) produces 6/0.
+
+The echo mirrors the x13 mechanism, not a new invention: the kernel
+records its own converted month counts (`nbc`/`nfc`, the values passed to
+BurmanEstimates) on `seats_extract_wk_result.effective_backcast/
+effective_forecast` — set only on the completed-extraction path — and the
+shared `extract_and_merge` mirrors them to
+`tramo_seats_pipeline_result`, so all five entry points
+(pipeline/rsa0/rsa1/rsa3/rsafull) carry the pair. Fail-closed: results
+that ran no extraction (error status rows, the null-decomposition
+outcome, the mirrored mid-run aborts, and the envelope refusals that
+throw before any result exists) keep 0/0 — the echo states what the
+engine used, never what was requested; no value is derived at the
+envelope.
+
+Tests (ctest 104 -> 104; no new test binaries): the WK replay
+(`test_seats_extract_wk`) now ties the echo to the JVM-pinned dom-row
+counts on every completed case — the 36-case corpus carries the
+x_fc0/x_fc1/x_fc3/x_bc1/x_bc2_fc1/x_n72 horizon profiles — and pins 0/0
+on every mirrored error row; the bridge pipeline replay
+(`test_tramo_seats_bridge`) pins the echo against the corpus horizons of
+every admitted native pipeline run (0/-2 and the fit_multi 3/6 positive
+profile); the RSA0 public kernel test (`test_tramo_seats_rsa0`) pins the
+live-measured default echo 0 backcasts / 24 forecasts on all six cases
+and adds the override probes: (3, -1) -> 3/12, (0, 6) -> 0/6, each tied
+to the produced series row lengths, and the positive-literal (0, 24)
+replay bit-identical to the default product. Suites: Release+OpenMP
+ctest 104/104 (265.9 s wall at -j6); serial lane (KALOS_OPENMP=OFF)
+ctest 104/104 (255.0 s at -j6); the ASan+UBSan build (Release, strict
+halt_on_error=1 with stack-use-after-return detection) ran the whole
+tramo neighborhood 22/22 with zero sanitizer diagnostics (every
+tramo*/seats_extract/seats_bridge/adjusted_seasonality ctest case). Zero x13 movement, provable two ways: the
+change set contains no x13 or x11 file (all seven files are the
+tramo-seats bridge/WK headers, their two sources and the three pin tests)
+and no x13/x11 source references `seats_extract_wk` or
+`tramo_seats_pipeline` at all; the x13-era horizon pins replay
+value-identical (`test_x13_automatic_horizon`: 4 cases, 6459 checks, 0
+failures).
+
+Downstream (follow-up batch, not touched here): rkalos must re-vendor and
+expose the pair on the native TRAMO envelopes (the x13 bridge precedent
+reads `result.fit.backcast/forecast`; the TRAMO bridge reads
+`result.decomposition.effective_backcast/effective_forecast` — no
+re-pin of existing TRAMO values is expected since the echo is additive),
+the rkalos TRAMO test gains the echo pins, and the persephone3
+reference-backend TRAMO envelope picks up its side of the pair so the
+ledger line "TRAMO-SEATS echoes nothing" retires.
