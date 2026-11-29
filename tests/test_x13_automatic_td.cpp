@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "kalos/arma_optimizer.hpp"
 #include "kalos/x13_automatic.hpp"
 #include "native_replay_platform.hpp"
 
@@ -122,6 +123,13 @@ std::string orders_of(const kalos::X13AutomaticFitResult& r) {
 
 void run_case(golden_x13auto_td::Case c) {
   const std::string tag = std::string(c.tpl) + "/" + c.corpus;
+  const auto request = battery_request(c);
+  // The opening outlier pass on clean differences subtracts a deterministic
+  // trend and seasonal pattern. Keep that pass on the diffuse objective,
+  // where the native outlier decisions below were captured.
+  check(kalos::detail::stationary_differences_resolved(request.input, 12, 1, 1) ==
+            (std::strcmp(c.corpus, "clean") != 0),
+        tag + ": raw airline differencing resolution");
   // Native-only regression fields captured independently at 3d49bcd.
   if (native_replay::macos_arm64_qr) {
     if (std::strcmp(c.corpus, "clean") == 0) {
@@ -132,8 +140,7 @@ void run_case(golden_x13auto_td::Case c) {
       c.native_n_outliers = 4;
     }
   }
-  const kalos::X13AutomaticFitResult r =
-      kalos::x13_automatic_fit(battery_request(c));
+  const kalos::X13AutomaticFitResult r = kalos::x13_automatic_fit(request);
   check(r.status == "available", tag + ": available");
   if (r.status != "available") return;
 

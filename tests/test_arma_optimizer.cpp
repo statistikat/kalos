@@ -102,6 +102,12 @@ int main() {
         const auto gapped = run();
         assert(gapped->objective.status == "available" && gapped->objective.likelihood);
         seasonal.missing[period + 1] = 0;
+        design.fixed.front() = 1;
+        design.coefficients.front() = .25;
+        const auto fixed = run();
+        assert(fixed->objective.status == "available" && fixed->objective.likelihood);
+        design.fixed.front() = 0;
+        design.coefficients.front() = 0;
         const auto column = design.values;
         design.values.insert(design.values.end(), column.begin(), column.end());
         design.columns = 2;
