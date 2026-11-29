@@ -806,6 +806,33 @@ form) — candidate future items, deliberately NOT opened here. Item 29 closes
 as ADOPTED at this measured shape; item 30 (k = 0 factorization routing)
 remains open and unaffected.
 
+**Arithmetic-contract probe (2026-11-29): probe landed; the vbuf class ADOPTED, adoption lane in flight.**
+`docs/arithmetic-contract-probe-2026-11-29.md` with the frozen corpus
+`validation/evidence/native/arithmetic-contract-probe/` (no production
+source). The floor is re-established live at `27db83f` under load brackets:
+flagship `real-airline-x` warm-eval **8.2×** the live JVM anchor (3.303 ms
+median; 8.3× frozen anchor, QR-dominated range 8.2–15.4×), and
+`syn-stat-arma21` at **0.5×** — kalos faster. The candidate levers around
+the floor close by measurement: `-ffp-contract=fast` gains nothing
+(0.99–1.06×, noise — a contract violation and worthless); Kahan
+compensation is 1.09–1.15× slower (already contract-rejected, now also
+costly); the LWORK/nb knob cannot beat the bit-neutral head policy (`min`
+≈2.5× slower on QR, `big` neutral-or-worse); `OPENBLAS_CORETYPE` dispatch
+is flat within ±7% across five coretypes; and a cross-evaluation QR-input
+factorization cache is falsified at 0/2349, 0/234, 0/9 hash overlap across
+θ legs — the dominant QR inputs move with θ (extending the item-29 D2
+gain-cache zero). vdbl (double-width accumulation at the QR hot sites,
+0.785–0.86×) is CLOSED as the contract ceiling it measures: rule 5 pins
+long-double scratch, and re-qualifying the bit claims is an explicit
+roadmap decision, not a probe default. **ADOPTED per maintainer ruling
+("yes go with the adoption of vbuf as full slice", 2026-11-29): option 1 —
+persistent-buffer / pointer-local (the vbuf class)**, bit-identical 15/15
+by construction and 0.84–0.88× of the warm-eval floor on every
+QR-dominated shape (airline-x 3.30 → 2.83 ms, 8.2× → 9.6× vs JVM); the
+adoption lane is in flight. The θ-invariant structural-cluster hoist
+(option 2, bounded ≤ ~10% on top) rides that same plumbing as the
+follow-up candidate.
+
 ### 30. Factorization routing for the k = 0 stationary path (opened 2026-11-26, maintainer-authorized)
 
 **Depends on:** nothing outside the current core; independent of 29 (the
