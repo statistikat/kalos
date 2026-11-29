@@ -67,7 +67,7 @@ relative/absolute deviation).
 | vbuf | **byte-identical, 15/15** | all equal | none |
 | vinst | **byte-identical, 15/15** | all equal | none (scopes inert) |
 | vfast | **byte-identical, 15/15** on this host | all equal | none measurable |
-| vdbl | drift | all equal | max abs ≤ 8.4e-13; max rel confined to noise-floor entries (\|x\| ≤ 1e-13, sign flips of cancellation residue) and 1.4e-11–2.3e-12 relative on live entries |
+| vdbl | drift | all equal | max abs 1.393e-12 (nearur; the nearni row is 8.384e-13); max rel confined to noise-floor entries (\|x\| ≤ 1e-13, sign flips of cancellation residue) and 1.4e-11–2.3e-12 relative on live entries |
 | vkahan | drift | all equal | 3/15 byte-identical; max abs ≤ 1.4e-13, same noise-floor class |
 
 No variant changed any route decision, rank, count, or certification line on
@@ -215,7 +215,7 @@ which is exactly what the A/B row for vbuf shows.
 | 0 | **Accept the floor** (8.2–15.4× warm-eval vs JVM) | baseline | — | — |
 | 1 | **Persistent-buffer / pointer-local variant (vbuf class)** — hoist the per-compression `DenseMatrix(m,m)` and per-step loading/gain vectors into reused scratch, pointer-local accumulation, same widths/order | **ADOPT as an item** | **0.84–0.88× eval (12–16%)** on every QR-dominated shape; bit-identical 15/15, by construction (no FP semantics change) | legal — pure allocation policy; the one shape with no win is the k=0 class (sarma11, 1.007) where item 30 already cut allocations |
 | 2 | Same class, **hoisting the θ-invariant structural cluster** across ML evaluations (13×\*/27×\* dgeqrf+dgelsy, ~0.15–0.6 ms/eval under interposer) | candidate, bounded | ≤ ~10% on top of option 1 (pre_loop alone is 0.5%; the cluster lives inside hist/basis scopes ≈ 9%) | legal by value (bit-identical memoization of a deterministic function) but needs a lifetime/design change (basis objects are per-call today) |
-| 3 | **Wider/narrower accumulation at QR hot sites (vdbl class)** | quantify-only | 0.785–0.86× (≈21%) | **contract change**: rule 5 pins long-double scratch ("accumulate in long double and convert once"); measured drift stays noise-floor (≤8.4e-13 abs; decision lines intact) but re-qualifying bit-claims is an explicit roadmap decision, not a probe default |
+| 3 | **Wider/narrower accumulation at QR hot sites (vdbl class)** | quantify-only | 0.785–0.86× (≈21%) | **contract change**: rule 5 pins long-double scratch ("accumulate in long double and convert once"); measured drift stays noise-floor (≤1.4e-12 abs; decision lines intact) but re-qualifying bit-claims is an explicit roadmap decision, not a probe default |
 | 4 | Kahan-compensated accumulation | **closed** | 1.09–1.15× slower | already rejected by the contract ("plain or Kahan-compensated… rejected as unnecessary and more invasive") — now also measurably costly |
 | 5 | **`-ffp-contract=fast`** | **closed** | no gain (0.99–1.06×, noise) | contract violation regardless of the zero corpus drift: the PUBLIC flag exists because "the qualified JVM numerics are unfused IEEE: a*b+c must round twice" and contraction is build-machine-ISA-dependent |
 | 6 | LWORK/nb policy knob | **closed** | head policy is the bit-neutral optimum; min is ~2.5× slower on QR (bits still identical), big neutral-or-worse | — |
