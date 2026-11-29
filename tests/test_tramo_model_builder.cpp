@@ -157,8 +157,8 @@ kalos::tramo_build_request base_request() {
 void rejection_matrix() {
     {
         auto r = base_request();
-        r.annual_frequency = 4;
-        expect_throw("quarterly frequency", [&] { kalos::build_tramo_model(r); });
+        r.annual_frequency = 6;
+        expect_throw("unsupported frequency", [&] { kalos::build_tramo_model(r); });
     }
     {
         auto r = base_request();
