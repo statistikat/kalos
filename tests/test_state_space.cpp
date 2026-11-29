@@ -12,7 +12,48 @@ bool rejects(Function function) {
     return false;
 }
 
+#ifdef KALOS_TEST_QR_INITIALIZATION
+// The two-RHS application must reproduce DGELSY even as the loading and
+// state order change between calls to the per-thread factor cache.
+void check_shift_qr(std::size_t m, double loading) {
+    using namespace kalos;
+    DenseMatrix transition(m, m), noise(m, 2);
+    for (std::size_t i = 0; i < m; ++i) {
+        if (i + 1 < m) transition(i, i + 1) = 1;
+        noise(i, 0) = loading / (i + 1);
+        noise(i, 1) = (i % 3 == 0) ? -0.25 : 0.0;
+    }
+    const auto result = stationary_initialization({transition, std::vector<double>(m), noise, 0});
+    const auto n = m * m;
+    DenseMatrix system(n, n), rhs(n, 2);
+    for (std::size_t j = 0; j < m; ++j) {
+        for (std::size_t i = 0; i < m; ++i) {
+            const auto row = i + m * j;
+            system(row, row) = 1;
+            if (i + 1 < m && j + 1 < m) system(row, row + m + 1) = -1;
+            rhs(row, 0) = result.process_covariance(i, j);
+            rhs(row, 1) = i == j ? 1 : 0;
+        }
+    }
+    const auto qr = qr_least_squares(system, rhs, 1e-12);
+    for (std::size_t j = 0; j < m; ++j) {
+        for (std::size_t i = 0; i <= j; ++i) {
+            const long double left = qr.coefficients(i + m * j, 0);
+            const long double right = qr.coefficients(j + m * i, 0);
+            assert(result.covariance(i, j) == static_cast<double>((left + right) / 2));
+        }
+    }
+}
+#endif
+
 int main() {
+#ifdef KALOS_TEST_QR_INITIALIZATION
+    check_shift_qr(14, 0.7);
+    check_shift_qr(14, -2.3);
+    check_shift_qr(8, 0.125);
+    check_shift_qr(16, 0.0);
+    check_shift_qr(14, 1.1);
+#endif
     using namespace kalos;
     const auto model = stationary_arma({.7}, {}, {}, {}, 12);
     const MaskedSeries observations{{0, 2, 0, 1, 0}, {1, 0, 1, 0, 1}};
