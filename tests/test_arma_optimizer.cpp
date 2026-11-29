@@ -54,5 +54,46 @@ int main() {
     }
     const auto again=optimize_arma_objective(series,empty,map,{0},4,0,0);
     assert(again.coordinates==fit.coordinates && again.final.value==fit.final.value && again.evaluations==fit.evaluations);
+
+    // Compare the same physical point before finite-difference steps, with
+    // both seasonal frequencies and parameters near the admissibility limits.
+    OptimizerControl one_point;
+    one_point.max_evaluations = 1;
+    for (int period : {4, 12}) {
+        MaskedSeries seasonal;
+        RegressionDesign design{1, {}, {0}, {0}};
+        for (int t = 0; t < 84; ++t) {
+            seasonal.values.push_back(std::sin(t * 1.31) + std::cos(t / 7.0) + 2 * t);
+            seasonal.missing.push_back(0);
+            design.values.push_back(std::cos(t / 17.0));
+        }
+        const ArmaParameterMap near_boundary({{
+            {{.995}, {0}}, {{-.995}, {0}}, {{}, {}}, {{-.985}, {0}}
+        }});
+        const auto point = near_boundary.initial_coordinates();
+        const auto run = [&] {
+            const auto exact = optimize_arma_objective(seasonal, design, near_boundary, point,
+                period, 1, 1, 0, 1e-10, 0, one_point);
+            const auto accelerated = kalos::detail::optimize_stationary_profile(seasonal, design,
+                near_boundary, point, period, 1, 1, one_point, {});
+            assert(exact.final.status == accelerated.final.status);
+            if (exact.final.status == "available")
+                assert(std::abs(exact.final.value - accelerated.final.value) < 1e-8);
+            return std::static_pointer_cast<const ArmaOptimizationPoint>(accelerated.final.detail);
+        };
+        const auto complete = run();
+        assert(complete->objective.status == "available" && !complete->objective.likelihood);
+        seasonal.missing[period + 1] = 1;
+        const auto gapped = run();
+        assert(gapped->objective.status == "available" && gapped->objective.likelihood);
+        seasonal.missing[period + 1] = 0;
+        const auto column = design.values;
+        design.values.insert(design.values.end(), column.begin(), column.end());
+        design.columns = 2;
+        design.fixed.push_back(0);
+        design.coefficients.push_back(0);
+        const auto dependent = run();
+        assert(dependent->objective.status == "rank_deficient" && dependent->objective.likelihood);
+    }
     std::cout<<"PASS: ARMA optimizer, independent AR(1) optimum, limits and "<<callbacks<<" main-thread cancellation boundaries\n";
 }
