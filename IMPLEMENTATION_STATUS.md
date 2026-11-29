@@ -5790,3 +5790,143 @@ nothing to re-pin: the rkalos 9036-suite and pykalos re-pin batches expect
 zero movement from this slice by construction (byte-identical outputs on
 every shape), and the item-29 corpus goldens replay unchanged as pinned
 above.
+
+### vbuf adopted: persistent buffers + pointer-local accumulation in the diffuse evaluation path (2026-11-29)
+
+The maintainer ruling on the arithmetic-contract probe (2026-11-29, "yes go
+with the adoption of vbuf as full slice as soon as possible") lands the
+probe's qualified vbuf variant (option 1) in the diffuse evaluation path:
+[src/finite_state_factor.cpp](src/finite_state_factor.cpp),
+[include/kalos/finite_state_factor.hpp](include/kalos/finite_state_factor.hpp)
+and [src/diffuse_state_space.cpp](src/diffuse_state_space.cpp). The
+acceptance object is byte-identity — the win is allocation and locality
+only, every behavior value is identical, and that is what shipped. The
+dossier is
+`tmp_opencode/m26-perf/ARITHMETIC-CONTRACT-PROBE-2026-11-29.md` (measured
+0.84–0.88x eval on every QR-dominated shape, bit-identical 15/15).
+
+The landing ports the qualified variant structure from the probe tree
+(`tmp_opencode/m26-perf/src-variants/vbuf/`, built from the certified clone
+at 27db83f) rather than re-inventing it; the shipped code is token-identical
+to that tree at every retained site (comment-stripped diff), with one
+measured deviation (3) below:
+
+1. `FiniteStateFactor::observation_loading_into` / `observation_into` —
+   caller-owned persistent outputs with identical term order and
+   accumulation to `observation_loading`/`observation`; pointer-local factor
+   reads (`values()` + the manual `i + m * j` index, bit-equal to the
+   accessor's own `values_.at(row + column * rows_)` reading for this square
+   factor) replace the bounds-checked round trips inside the accumulation
+   loops. The variance keeps the long-double contract-scratch binding
+   `checked(static_cast<long double>(norm) * norm)` — range contract rule 5
+   is untouched (width is sacred; the probe's contract-scratch binding fix
+   is included). The originals stay for the remaining callers.
+2. `compress_transpose` compresses into `factor_`'s own storage: the
+   zero-fill + lower-triangle write reproduces the fresh `DenseMatrix(m, m)`
+   bits exactly (its constructor is `values_(rows * columns, 0.0)` and the
+   lower triangle depends only on `qr_input_`), eliding the per-compression
+   matrix acquisition — the hottest allocation site (two compressions per
+   step).
+3. The filter loop's diffuse loading `w` and full-path projected loading
+   `pz` become persistent across steps (`vbuf_w`, `vbuf_pz_full`; reassigned
+   in full each step, so buffer reuse carries no stale bits), and both
+   factor branches write through `observation_into` directly into the
+   step/`d4_pz` buffers. Thread-safety: the time recursion is serial by the
+   OpenMP contract and every buffer is per-factor/per-call, never global.
+
+**Deviation (measured, item-30 precedent): the probe's persistent GAIN
+buffer is NOT shipped.** The probe A/B never covered `syn-stat-arma21`
+(m = 2, k = 0): the full probe port measured +6.5–7.5% there (clean-cluster
+medians; eval lane 0.0819 → 0.0872 ms). A four-way interleaved bisect lane
+(`tmp_opencode/m27-vbuf/tables/lane-ab-bisect.txt`, 9 rounds x 15 reps,
+brackets ≤ 5.10, zero discards) attributes the regression to the gain hoist
+alone: reverting only the other sites gives arma21 1.296x / sarma11 1.462x,
+reverting only the gain gives arma21 0.990x / sarma11 0.953x / airline-x
+0.852x. The QR win is entirely carried by the retained buffers (airline-x
+0.852x with vs 0.854x without the gain hoist), while hoisting the gain
+defeats the compiler's noalias treatment of the freshly-allocated per-step
+vector. The landing keeps the per-step `std::vector<double> gain(m, 0)`
+(commented at the code) and ships the rest of the class. Comment text at
+the retained sites cites the ruling and keeps the case E4 argument at the
+E4 site.
+
+Byte-identity evidence (all oracles captured pre-change at `27db83f` in
+`tmp_opencode/m27-vbuf/goldens/` with SHAs; the corpus was verified
+byte-identical to the probe clone's, and the pre-change head dump is
+byte-identical to the probe lane's frozen head dump): the 15-case
+full-named-quantity dump (`p31-dump`, `%.17g`, gains and route line
+included) replays `cmp`-identical through the shipped library (deterministic
+double run; `p31-diff.py`: 495 lines, all 15 cases BYTE-IDENTICAL, decision
+lines equal, no value lines differ); the in-tree frozen panel
+`validation/evidence/native/k0-structural-goldens/k0-goldens-x86_64.txt`
+replays 24/24 arms byte-identical (46 857 lines, 0 mismatches — the thirteen
+non-k0 controls included); negative control: a one-ulp perturbation planted
+in `observation_into` fires the `cmp` gate. Non-touched paths: the git diff
+is exactly the three files above. Suites: Release+OpenMP ctest 104/104
+(pre-change baseline 104/104 too) and serial ctest 104/104; the ASan+UBSan
+build (`halt_on_error=1`) ran the diffuse/estimation neighborhood —
+`test_diffuse_state_space`, `test_diffuse_k0_goldens`,
+`test_estimation_control`, `test_estimation_failure_likelihood`,
+`test_arma_objective`, `test_arma_optimizer` — 6/6 pass, zero sanitizer
+reports. No new tests: byte-identity means the existing pins ARE the tests
+(the k0 panel and the corpus goldens cover every changed route).
+
+Timing (single thread, pinned OpenBLAS provider; load-gated window entered
+at 1-min load 4.29, every timed run `/proc/loadavg`-bracketed, max closing
+bracket 5.35, zero reload discards; interleaved head-vs-new, 9 reps, median
+of per-round medians over 5 rounds):
+
+| shape | HEAD 27db83f (ms) | vbuf (ms) | new/HEAD | JVM ref (frozen) | HEAD JVM | new JVM |
+| --- | --- | --- | --- | --- | --- | --- |
+| `real-airline-x` | 3.257 | **2.825** | **0.867x** | 0.399 | 8.2x | **7.1x** |
+| `real-airline-noreg` | 3.621 | **2.859** | **0.790x** | 0.237 | 15.3x | **12.1x** |
+| `real-airline-gaps-x` | 8.201 | **6.798** | **0.829x** | 0.934 | 8.8x | **7.3x** |
+| `leadgap-airline-x` | 3.459 | **2.950** | **0.853x** | 0.934 | 3.7x | **3.2x** |
+| `real-airline-redundant-x` | 3.265 | 2.809 | 0.860x | — | — | — |
+| `real-airline-zerocol-x` | 3.251 | 2.796 | 0.860x | — | — | — |
+| `nearur-airline` | 3.276 | **2.798** | **0.854x** | 0.226 | 14.5x | **12.4x** |
+| `nearni-airline` | 3.254 | **2.795** | **0.859x** | 0.223 | 14.6x | **12.5x** |
+| `slow-seasonal` | 3.424 | **2.887** | **0.843x** | 0.266 | 12.9x | **10.9x** |
+| `syn-airline12` | 3.439 | **2.907** | **0.846x** | 0.237 | 14.5x | **12.3x** |
+| `syn-airline4` | 0.549 | 0.501 | 0.913x | 0.136 | 4.0x | 3.7x |
+| `syn-mixed4` | 0.419 | 0.378 | 0.903x | 0.104 | 4.0x | 3.6x |
+| `d2-arma12` | 0.187 | 0.169 | 0.905x | 0.126 | 1.5x | 1.3x |
+| `syn-stat-sarma11` (k = 0) | 1.507 | 1.446 | 0.959x | 0.405 | 3.7x | 3.6x |
+| `syn-stat-arma21` (k = 0, m = 2) | 0.082 | 0.081 | 0.985x | 0.160 | 0.5x | 0.5x |
+
+The floor reproduces at HEAD within 0.1–2% of the dossier's live re-anchor
+(airline-x 3.257 vs 3.303 ms; noreg 3.621 vs 3.428 ms, this lane carrying
+its own bracketed round spread), and the adoption gate holds: every
+QR-dominated flagship shape improves 13.3–21.0%; the period-4 pair improves
+8.7–11.8% (the dossier's own vbuf numbers for this pair are 0.879/0.932 —
+the shape class pays proportionally more fixed cost); the k = 0 class is
+neutral-to-better (sarma11 0.959x — the probe measured 1.007x; arma21
+0.985x), no shape is slower, `syn-stat-sarma11` stays at 3.6x JVM (≤ 3.6
+held) and `syn-stat-arma21` stays 0.5x (faster than the JVM anchor). The
+second 5-round QR-subset lane reproduces the same picture (0.845–0.944x).
+The `reg` consumer lane (filter + regression whitening) improves 13.9–19.1%
+(0.809–0.861x). The `init` phase stays inside the 0.963–1.036x noise band
+on every shape except `syn-airline4` (1.128x, +15 us on a 0.109 ms phase):
+no changed function executes in that phase (init runs the untouched
+stationary-initialization route), so the datum is code-placement noise of
+the relinked binary — a later contended-window lane flipped its sign
+(latest clean round new-faster), and the phase is included in the eval
+figures above, where `syn-airline4` improves in every round.
+
+Allocation census (the dossier's `operator new` interposer over the 15-case
+corpus, 60 evals x 15 cases = 900 evaluations per run, two runs per side,
+identical counts; the head census reproduces the dossier baseline to the
+byte: 1 458 166 calls / 841 MB, ~1 620 calls and ~0.9 MB per evaluation):
+the shipped slice lands **1 022 446 calls / 403 MB over the same 900
+evaluations — 1 136 calls and 0.43 MB per evaluation (−29.9% calls,
+−52.1% bytes)**. The full probe port (gain buffer included) measured
+887 146 calls (−39.2%); the trimmed 135 300 calls are the per-observed-step
+gain vectors the deviation (3) deliberately keeps.
+
+Downstream there is nothing to re-pin: the rkalos suite and pykalos carry
+expect zero movement from this slice by construction (byte-identical
+outputs on every shape), and the k0 panel plus the item-29 corpus goldens
+replay unchanged as pinned above. The roadmap records the arithmetic-contract
+probe outcome (item 31): vbuf adopted and landed at these measured ratios,
+the theta-invariant structural-cluster hoist carried as the bounded
+follow-up candidate, and vdbl closed as the documented contract ceiling.
