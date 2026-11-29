@@ -806,7 +806,7 @@ form) — candidate future items, deliberately NOT opened here. Item 29 closes
 as ADOPTED at this measured shape; item 30 (k = 0 factorization routing)
 remains open and unaffected.
 
-**Arithmetic-contract probe (2026-11-29): probe landed; the vbuf class ADOPTED, adoption lane in flight.**
+**Arithmetic-contract probe (2026-11-29): probe landed; the vbuf class ADOPTED and LANDED (item 31).**
 `docs/arithmetic-contract-probe-2026-11-29.md` with the frozen corpus
 `validation/evidence/native/arithmetic-contract-probe/` (no production
 source). The floor is re-established live at `27db83f` under load brackets:
@@ -827,11 +827,13 @@ long-double scratch, and re-qualifying the bit claims is an explicit
 roadmap decision, not a probe default. **ADOPTED per maintainer ruling
 ("yes go with the adoption of vbuf as full slice", 2026-11-29): option 1 —
 persistent-buffer / pointer-local (the vbuf class)**, bit-identical 15/15
-by construction and 0.84–0.88× of the warm-eval floor on every
-QR-dominated shape (airline-x 3.30 → 2.83 ms, 8.2× → 9.6× vs JVM); the
-adoption lane is in flight. The θ-invariant structural-cluster hoist
-(option 2, bounded ≤ ~10% on top) rides that same plumbing as the
-follow-up candidate.
+by construction, LANDED 2026-11-29 (item 31): measured at landing
+0.79–0.91× of the warm-eval floor on the QR-dominated shapes (flagship
+airline-x 3.26 → 2.83 ms, 8.2× → 7.1× vs JVM), allocations per evaluation
+−29.9% (1 620 → 1 136 calls), with the persistent GAIN-buffer hoist
+bisected out and documented as the one deviation from the probe tree.
+The θ-invariant structural-cluster hoist (option 2, bounded ≤ ~10% on
+top) rides that same plumbing as the follow-up candidate.
 
 ### 30. Factorization routing for the k = 0 stationary path (opened 2026-11-26, maintainer-authorized)
 
@@ -905,6 +907,59 @@ pay on the co-tenant host. The port hardened two sign-of-zero hazards of the
 probe skeleton (folds from the same +0 accumulator the generic loops use;
 accumulator-semantics `pz` write), value-identical on every captured shape
 and measured free. Ledger: the dated M16 entry in `IMPLEMENTATION_STATUS.md`.
+
+### 31. Arithmetic-contract performance probe (measurement slice 2026-11-29; option 1 adopted and landed 2026-11-29)
+
+**Probe outcome (2026-11-29): measurement slice shipped in scratch; option 1
+(the persistent-buffer / pointer-local vbuf class) ADOPTED by maintainer
+ruling 2026-11-29 ("yes go with the adoption of vbuf as full slice as soon as
+possible") and LANDED.** Dossier
+`docs/arithmetic-contract-probe-2026-11-29.md` with the frozen corpus
+`validation/evidence/native/arithmetic-contract-probe/`. The floor
+was re-established live at `27db83f` (8.2–15.4x JVM warm-eval on the
+QR-dominated shapes, load-bracketed) and the lever ceilings were measured on
+byte-identical builds: the persistent-buffer / pointer-local class is the
+only simultaneously bit-identical and contract-legal lever — measured
+**0.84–0.88x eval (12–16%)** on the QR-dominated shapes with bit-identical
+15/15 dumps, and no win on the k = 0 class (`syn-stat-sarma11` 1.007x, where
+item 30 already cut the allocations). Landed: the qualified probe variant
+structure in `src/finite_state_factor.cpp`,
+`include/kalos/finite_state_factor.hpp` and `src/diffuse_state_space.cpp` —
+persistent loading/projected-loading buffers, factor compression into its own
+storage, and pointer-local accumulation with the long-double contract scratch
+intact (rule 5). Measured at landing: 0.79–0.87x eval on every QR-dominated
+flagship (airline-x 3.26 → 2.83 ms, 8.2x → 7.1x JVM; noreg 15.3x → 12.1x),
+period-4 pair 0.90–0.91x, k = 0 class neutral-to-better (sarma11 0.959x,
+arma21 0.985x), allocations 1 620 → 1 136 calls and ~0.9 → 0.43 MB per
+evaluation, all oracles byte-identical (15-case dump corpus, k0 panel, 104 +
+104 + 104 ctest lanes, sanitizers clean). One measured deviation from the
+probe tree: the persistent GAIN buffer is not shipped — a four-way
+interleaved bisect attributed the probe A/B's uncovered `syn-stat-arma21`
+regression (m = 2, k = 0) to that single site, which contributes nothing at
+the QR shapes; the dated ledger entry carries the bisect table.
+
+**Follow-up candidate (not opened here):** hoisting the theta-invariant
+structural cluster (the 13x*/27x* `dgeqrf` + `dgelsy` group — byte-identical
+across theta legs per the dossier's hash census) across ML evaluations;
+legal by value (bit-identical memoization of a deterministic function) but
+it needs a basis-lifetime design change (basis objects are per-call today)
+and the measured ceiling is ≤ ~10% on top of the landed vbuf class.
+
+**vdbl CLOSED as the documented contract ceiling (per the dossier, no
+recommendation):** wider/narrower accumulation at the QR hot sites measured
+0.785–0.86x, but rule 5 of
+`docs/contracts/extended-precision-range-contract.md` pins the long-double
+scratch ("accumulate in long double and convert once"). The probe measured
+drift confined to the noise floor (≤ 1.393e-12 absolute at the measured
+worst row, decision lines intact) and explicitly left any re-qualification of the bit-claims as a
+maintainer contract decision, not a probe default. The contract as written
+stands and the ratio gain is closed out as its documented price. Kahan
+compensation (1.09–1.15x slower), `-ffp-contract=fast` (contract violation
+and worthless), the LWORK/nb policy (head is the bit-neutral optimum),
+`OPENBLAS_CORETYPE` dispatch (flat), the cross-evaluation QR-input
+factorization cache (0 hash overlap) and per-step QR parallelism
+(data-dependent chain + the serial-BLAS OpenMP contract) are closed by
+measurement or by the contract as written.
 
 ### Numerical acceptance policy
 
