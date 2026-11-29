@@ -39,10 +39,7 @@ candidates carry dispositions in [EXTERNAL_LIBRARY_EVALUATION.md](EXTERNAL_LIBRA
 4. **Ledger notes awaiting decision** (M7): D8-panel pseudo-additive zero-composition
    publication (pre-existing, pinned, fail-soft-handled) and RSA2c estimated-route TD
    capture drift (no parity claim made).
-5. **Platform qualification** (evaluation protocol step 6): hosted Linux/macOS/Windows
-   matrices with a Fortran-capable toolchain for the vendored SLICOT closure; MSVC
-   platforms run the qualified `KALOS_WITH_SLICOT=OFF` QR-mode build until the COFF mixed
-   ABI is qualified.
+5. **Platform qualification**: run the QR solver on the hosted Linux, macOS and Windows matrix.
 6. **Information contract**: TRAMO covariance and joint regression uncertainty remain
    outside the supported surface.
 
