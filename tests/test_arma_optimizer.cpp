@@ -55,6 +55,21 @@ int main() {
     const auto again=optimize_arma_objective(series,empty,map,{0},4,0,0);
     assert(again.coordinates==fit.coordinates && again.final.value==fit.final.value && again.evaluations==fit.evaluations);
 
+    kalos::detail::ExactArmaProfileCache cache;
+    for (int run = 0; run < 2; ++run) {
+        const auto cached = kalos::detail::optimize_exact_profile(series, empty, map,
+            {0}, 4, 0, 0, {}, {}, cache);
+        assert(cached.status == fit.status && cached.evaluations == fit.evaluations);
+        assert(cached.coordinates == fit.coordinates && cached.final.value == fit.final.value);
+    }
+    auto other = series;
+    other.missing.front() = 1;
+    const auto masked_exact = optimize_arma_objective(other, empty, map, {0}, 4, 0, 0);
+    const auto masked_cached = kalos::detail::optimize_exact_profile(other, empty, map,
+        {0}, 4, 0, 0, {}, {}, cache);
+    assert(masked_exact.final.value != fit.final.value);
+    assert(masked_exact.final.value == masked_cached.final.value);
+
     // Compare the same physical point before finite-difference steps, with
     // both seasonal frequencies and parameters near the admissibility limits.
     OptimizerControl one_point;
