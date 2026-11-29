@@ -12,7 +12,6 @@ bool rejects(Function function) {
     return false;
 }
 
-#ifdef KALOS_TEST_QR_INITIALIZATION
 // The two-RHS application must reproduce DGELSY even as the loading and
 // state order change between calls to the per-thread factor cache.
 void check_shift_qr(std::size_t m, double loading) {
@@ -44,16 +43,13 @@ void check_shift_qr(std::size_t m, double loading) {
         }
     }
 }
-#endif
 
 int main() {
-#ifdef KALOS_TEST_QR_INITIALIZATION
     check_shift_qr(14, 0.7);
     check_shift_qr(14, -2.3);
     check_shift_qr(8, 0.125);
     check_shift_qr(16, 0.0);
     check_shift_qr(14, 1.1);
-#endif
     using namespace kalos;
     const auto model = stationary_arma({.7}, {}, {}, {}, 12);
     const MaskedSeries observations{{0, 2, 0, 1, 0}, {1, 0, 1, 0, 1}};
