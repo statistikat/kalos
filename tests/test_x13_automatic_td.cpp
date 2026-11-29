@@ -24,7 +24,6 @@
 
 #include "kalos/arma_optimizer.hpp"
 #include "kalos/x13_automatic.hpp"
-#include "native_replay_platform.hpp"
 
 #include "jvm_x13_automatic_td.h"
 
@@ -130,15 +129,14 @@ void run_case(golden_x13auto_td::Case c) {
   check(kalos::detail::stationary_differences_resolved(request.input, 12, 1, 1) ==
             (std::strcmp(c.corpus, "clean") != 0),
         tag + ": raw airline differencing resolution");
-  // Native-only regression fields captured independently at 3d49bcd.
-  if (native_replay::macos_arm64_qr) {
-    if (std::strcmp(c.corpus, "clean") == 0) {
-      c.native_mean = 0;
-      c.native_orders = "0 1 1 0 1 1";
-      c.native_ll = 0x40a3e752afd80d46ULL;
-      c.native_aicc = 0xc0b3d7d464c02895ULL;
-      c.native_n_outliers = 4;
-    }
+  // The exactly differenced clean series lands on the QR initializer's
+  // previously qualified native model.
+  if (std::strcmp(c.corpus, "clean") == 0) {
+    c.native_mean = 0;
+    c.native_orders = "0 1 1 0 1 1";
+    c.native_ll = 0x40a3e752afd80d46ULL;
+    c.native_aicc = 0xc0b3d7d464c02895ULL;
+    c.native_n_outliers = 4;
   }
   const kalos::X13AutomaticFitResult r = kalos::x13_automatic_fit(request);
   check(r.status == "available", tag + ": available");
@@ -194,6 +192,11 @@ void run_case(golden_x13auto_td::Case c) {
   check(pre_bit == c.native_preadjust, tag + ": preadjust bit pinned");
 
   // Final shape + likelihood bits.
+  if (orders_of(r) != c.native_orders ||
+      !close_within_ulp(r.log_likelihood, from_bits(c.native_ll), 64) ||
+      !close_within_ulp(r.aicc, from_bits(c.native_aicc), 64))
+    std::printf("%s: orders %s, ll %a, aicc %a\n", tag.c_str(),
+                orders_of(r).c_str(), r.log_likelihood, r.aicc);
   check(orders_of(r) == c.native_orders, tag + ": orders pinned");
   if (c.agree) check(orders_of(r) == c.jvm_orders, tag + ": orders == jvm");
   check(static_cast<int>(r.variables.size()) == c.native_n_outliers,

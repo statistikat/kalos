@@ -128,6 +128,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
+            git
             make
             perl
             python

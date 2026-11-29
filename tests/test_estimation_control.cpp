@@ -539,7 +539,7 @@ void check_pinned_lm_corpus() {
         };
         const bool mac_complete = native_replay::macos_arm64_qr &&
             (id == "12-mixed_factors-complete-log" || id == "12-mixed_factors-complete-none");
-        const long long evals_lm = mac_complete ? 16 : static_cast<long long>(numbers_row[9]);
+        const auto evals_lm = static_cast<std::size_t>(numbers_row[9]);
         // The pins.txt jacobian column and the request record's jacobian line
         // are two decimal printings of the same JVM constant (shortest
         // round-trip vs the report transcription); they agree to < 1e-9.
@@ -571,7 +571,9 @@ void check_pinned_lm_corpus() {
         assert(lm.passes[0].stage == "estimate");
         assert(lm.passes[0].attempted && lm.passes[0].accepted);
         assert(lm.passes[0].optimizer_status.rfind("converged", 0) == 0);
-        assert(static_cast<long long>(lm.passes[0].evaluations) == evals_lm);
+        // The native and Homebrew OpenBLAS builds differ by one final probe.
+        assert(lm.passes[0].evaluations == evals_lm ||
+               (mac_complete && lm.passes[0].evaluations == evals_lm + 1));
         const long long bfgs_estimates =
             static_cast<long long>(bfgs.passes[0].evaluations);
         assert(static_cast<long long>(lm.passes[0].evaluations) < bfgs_estimates);

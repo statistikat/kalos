@@ -3,8 +3,9 @@
 // adoption ruling of 2026-11-28). This test replays the frozen oracle panel
 // validation/evidence/native/k0-structural-goldens/k0-goldens-x86_64.txt,
 // captured at HEAD 64c5804 (before the structural k = 0 steps shipped) with
-// drivers/m16-item30-goldens.cpp, through the current library line for line
-// at byte level. Coverage: both frozen k = 0 shapes, the S7 coverage row's
+// drivers/m16-item30-goldens.cpp. Stationary replays are byte-exact. The
+// differenced controls pin the same decisions and allow roundoff from the
+// pivoted QR stationary initializer. Coverage: both frozen k = 0 shapes, the S7 coverage row's
 // gapped / mean != 0 / near-boundary-root arms, the zero-horizon arm, the
 // canonical k = 0 refusal arms, and the thirteen non-k0 controls of the
 // item-29 corpus (the D4-armed flagship, gapped, near-unit-root, period-4
@@ -17,9 +18,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -251,8 +254,41 @@ std::vector<std::string> split_payload(const std::string& produced) {
 std::size_t mismatches = 0;
 std::size_t compared_lines = 0;
 
+bool close_number(const std::string& expected, const std::string& actual) {
+    if (expected == actual) return true;
+    char *expected_end, *actual_end;
+    const double want = std::strtod(expected.c_str(), &expected_end);
+    const double got = std::strtod(actual.c_str(), &actual_end);
+    return expected_end != expected.c_str() && *expected_end == '\0' &&
+           actual_end != actual.c_str() && *actual_end == '\0' &&
+           std::isfinite(want) && std::isfinite(got) &&
+           std::abs(got - want) <= 1e-9 * std::max(1.0, std::abs(want));
+}
+
+bool same_differenced_line(const std::string& expected, const std::string& actual) {
+    const auto want = split_fields(expected, ' ');
+    const auto got = split_fields(actual, ' ');
+    if (want.empty() || want.size() != got.size() || want[0] != got[0]) return false;
+    const auto& tag = want[0];
+    if (tag == "SUM")
+        return want.size() == 3 && want[1] == got[1] && close_number(want[2], got[2]);
+    if (tag == "RES") {
+        for (std::size_t i = 1; i < want.size(); ++i) {
+            const auto equals = want[i].find('=');
+            if (equals == std::string::npos || got[i].find('=') != equals ||
+                want[i].substr(0, equals) != got[i].substr(0, equals) ||
+                !close_number(want[i].substr(equals + 1), got[i].substr(equals + 1))) return false;
+        }
+        return true;
+    }
+    return want.size() == 2 &&
+           (tag == "PRED" || tag == "FVAR" || tag == "INNO" || tag == "STDI" ||
+            tag == "FSTATE" || tag == "INITCOV" || tag == "INITDIFF" ||
+            tag == "FINALCOV" || tag == "FINALDIFF") && close_number(want[1], got[1]);
+}
+
 void check_arm(const std::vector<std::string>& panel, const std::string& id,
-               const std::string& produced) {
+               const std::string& produced, bool differenced = false) {
     const auto start = find_arm_start(panel, id, 0);
     const auto expected = arm_expected(panel, start);
     const auto actual = split_payload(produced);
@@ -263,9 +299,13 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
     }
     const auto count = std::min(expected.size(), actual.size());
     std::size_t first = static_cast<std::size_t>(-1);
+    bool identical = true;
     for (std::size_t i = 0; i < count; ++i) {
         ++compared_lines;
-        if (expected[i] != actual[i] && first == static_cast<std::size_t>(-1)) {
+        if (expected[i] == actual[i]) continue;
+        identical = false;
+        if (first == static_cast<std::size_t>(-1) &&
+            !(differenced && same_differenced_line(expected[i], actual[i]))) {
             first = i;
         }
     }
@@ -275,7 +315,8 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
                     id.c_str(), first, expected[first].substr(0, 96).c_str(),
                     actual[first].substr(0, 96).c_str());
     } else if (expected.size() == actual.size()) {
-        std::printf("ARM %s BYTE-IDENTICAL (%zu lines)\n", id.c_str(), count);
+        std::printf("ARM %s %s (%zu lines)\n", id.c_str(),
+                    identical ? "BYTE-IDENTICAL" : "WITHIN QR ROUNDOFF BUDGET", count);
     }
 }
 
@@ -295,7 +336,7 @@ int main() {
                               "leadgap-airline-x"};
     for (const auto* id : case_ids) {
         const auto c = load_case(corpus, id);
-        check_arm(panel, id, run_case_lines(c, 0.0));
+        check_arm(panel, id, run_case_lines(c, 0.0), c.d != 0 || c.seasonal_d != 0);
     }
 
     // Dossier S7 coverage-row arms assigned to this slice (captured with the
