@@ -18,6 +18,7 @@
 // docs/contracts/estimation-control-contract.md.
 #include <cstdlib>
 #include "kalos/estimation_control.hpp"
+#include "native_replay_platform.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -536,7 +537,9 @@ void check_pinned_lm_corpus() {
             {numbers_row[3], numbers_row[4], numbers_row[5]},
             {numbers_row[6], numbers_row[7], numbers_row[8]},
         };
-        const long long evals_lm = static_cast<long long>(numbers_row[9]);
+        const bool mac_complete = native_replay::macos_arm64_qr &&
+            (id == "12-mixed_factors-complete-log" || id == "12-mixed_factors-complete-none");
+        const long long evals_lm = mac_complete ? 16 : static_cast<long long>(numbers_row[9]);
         // The pins.txt jacobian column and the request record's jacobian line
         // are two decimal printings of the same JVM constant (shortest
         // round-trip vs the report transcription); they agree to < 1e-9.

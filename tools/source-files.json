@@ -732,6 +732,7 @@
     "validation/evidence/native/k0-structural-goldens/drivers/m16-build.sh",
     "validation/evidence/native/k0-structural-goldens/drivers/m16-capture-goldens.sh",
     "validation/evidence/native/k0-structural-goldens/drivers/m16-item30-goldens.cpp",
+    "validation/evidence/native/k0-structural-goldens/k0-goldens-macos-arm64-qr.txt",
     "validation/evidence/native/k0-structural-goldens/k0-goldens-x86_64.txt",
     "validation/evidence/native/lm-fixed-block/12-mixed_factors-complete-log.req",
     "validation/evidence/native/lm-fixed-block/12-mixed_factors-complete-none.req",

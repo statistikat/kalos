@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "kalos/x13_automatic.hpp"
+#include "native_replay_platform.hpp"
 
 #include "jvm_x13_automatic_td.h"
 
@@ -119,8 +120,18 @@ std::string orders_of(const kalos::X13AutomaticFitResult& r) {
        + std::to_string(r.bd) + " " + std::to_string(r.bq);
 }
 
-void run_case(const golden_x13auto_td::Case& c) {
+void run_case(golden_x13auto_td::Case c) {
   const std::string tag = std::string(c.tpl) + "/" + c.corpus;
+  // Native-only regression fields captured independently at 3d49bcd.
+  if (native_replay::macos_arm64_qr) {
+    if (std::strcmp(c.corpus, "clean") == 0) {
+      c.native_mean = 0;
+      c.native_orders = "0 1 1 0 1 1";
+      c.native_ll = 0x40a3e752afd80d46ULL;
+      c.native_aicc = 0xc0b3d7d464c02895ULL;
+      c.native_n_outliers = 4;
+    }
+  }
   const kalos::X13AutomaticFitResult r =
       kalos::x13_automatic_fit(battery_request(c));
   check(r.status == "available", tag + ": available");

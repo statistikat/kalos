@@ -13,6 +13,7 @@
 // (m15-item30-route_probe.cpp dump) at %.17g. The corpus inputs are read
 // from the frozen item-29 corpus; nothing here re-mints a series.
 #include "kalos/diffuse_state_space.hpp"
+#include "native_replay_platform.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -28,8 +29,8 @@
 #include <string>
 #include <vector>
 
-#ifndef KALOS_K0_GOLDENS
-#error "KALOS_K0_GOLDENS must name the frozen oracle panel"
+#ifndef KALOS_K0_GOLDEN_DIR
+#error "KALOS_K0_GOLDEN_DIR must name the frozen oracle panel"
 #endif
 #ifndef KALOS_K0_CORPUS
 #error "KALOS_K0_CORPUS must name the frozen item-29 corpus directory"
@@ -282,7 +283,9 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
 
 int main() {
     const std::string corpus = KALOS_K0_CORPUS;
-    const auto panel = read_lines(KALOS_K0_GOLDENS);
+    const char* file = native_replay::macos_arm64_qr ?
+        "/k0-goldens-macos-arm64-qr.txt" : "/k0-goldens-x86_64.txt";
+    const auto panel = read_lines(std::string(KALOS_K0_GOLDEN_DIR) + file);
     assert(!panel.empty());
 
     const char* case_ids[] = {"real-airline-noreg", "real-airline-x", "real-airline-gaps-x",

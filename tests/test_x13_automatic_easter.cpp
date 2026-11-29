@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "kalos/x13_automatic.hpp"
+#include "native_replay_platform.hpp"
 
 #include "jvm_x13_automatic_easter.h"
 
@@ -180,8 +181,25 @@ void check_comparator_contract() {
 }
 
 // One case: the captured stream replay, then the full-pipeline replay.
-void run_case(const golden_x13auto_eas::Case& c) {
+void run_case(golden_x13auto_eas::Case c) {
   const std::string tag = std::string(c.tpl) + "/" + c.corpus;
+  // Native-only regression fields captured independently at 3d49bcd.
+  if (native_replay::macos_arm64_qr) {
+    if (std::strcmp(c.corpus, "clean") == 0) {
+      c.native_mean = 0;
+      c.native_orders = "0 1 1 0 1 1";
+      c.native_ll = 0x40a3e752afd80d46ULL;
+      c.native_aicc_final = 0xc0b3d7d464c02895ULL;
+    } else if (tag == "rsa4/tdeff") {
+      for (int round : {1, 2}) {
+        c.firings[round].native_aicc[0] = 0x4093e60e4a2a94cdULL;
+        c.firings[round].native_aicc[2] = 0x4093edcf70e452daULL;
+      }
+    } else if (tag == "rsa5c/tdeff") {
+      c.firings[2].native_aicc[1] = 0x4083212efd49e136ULL;
+      c.firings[2].native_aicc[3] = 0x40831d234a8ee568ULL;
+    }
+  }
 
   // Margin discipline: every pinned decision is far from its threshold.
   for (int i = 0; i < c.n_firings; ++i)

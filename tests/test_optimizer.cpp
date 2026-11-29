@@ -39,6 +39,13 @@ int main() {
     const auto feasible=minimize_bfgs(restricted,{1e-8},c);
     valid(feasible,c); assert(feasible.converged && close(feasible.coordinates[0],.4));
     assert(feasible.rejected.at("outside_domain")>0);
+    // At the lower bound of x, every joint descent step is infeasible.
+    // The solver must still minimize along y and never certify a zero gradient.
+    const auto face = minimize_bfgs([](const auto& x) {
+        return x[0] < 0 ? rejected() : sample(x[0] + (x[1]-1)*(x[1]-1));
+    }, {0, 2}, c);
+    valid(face, c);
+    assert(face.coordinates[0] == 0 && close(face.coordinates[1], 1) && !face.converged);
     // At the narrow-domain starting point, only a qualified one-sided stencil
     // is possible. Zero steps still report that gradient, without convergence.
     c.max_iterations=0;
