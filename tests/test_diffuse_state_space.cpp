@@ -1,10 +1,13 @@
+#include "kalos/detail/lapack.hpp"
 #include "kalos/diffuse_state_space.hpp"
 #include "kalos/exact_history.hpp"
 #include "kalos/finite_state_factor.hpp"
 
 #include <cassert>
 #include <cmath>
+#include <cstring>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -14,8 +17,52 @@ bool rejects(Function function) {
     return false;
 }
 
+void check_hessenberg_prediction_qr() {
+    using namespace kalos;
+    std::mt19937_64 rng(4901);
+    for (int n = 2; n <= 14; ++n) {
+        const int rows = n + 1;
+        const int work_size = 64 * n;
+        std::vector<double> work(work_size), tau(n);
+        for (int sample = 0; sample < 64; ++sample) {
+            std::vector<double> matrix(rows * n);
+            auto entry = [&] {
+                const int value = static_cast<int>(rng() % 1001) - 500;
+                return value < 350 ? value / 117.0 : 0.0;
+            };
+            for (int j = 0; j < n; ++j) {
+                for (int i = 0; i <= j + 1 && i < n; ++i) matrix[i + j * rows] = entry();
+                if (sample % 3 != 0) matrix[n + j * rows] = entry();
+            }
+            if (sample % 5 == 0) {
+                // Exercise zero columns and the last-column clipping of each reflector.
+                for (int i = 0; i < rows; ++i) matrix[i + (n - 1) * rows] = 0;
+            }
+            auto specialized = matrix;
+            if (!lapack::try_prediction_qr(n, specialized.data())) {
+                assert(std::memcmp(matrix.data(), specialized.data(), matrix.size() * sizeof(double)) == 0);
+                continue;
+            }
+            int info = 0;
+            lapack::dgeqrf(&rows, &n, matrix.data(), &rows, tau.data(), work.data(), &work_size, &info);
+            assert(info == 0);
+            for (int j = 0; j < n; ++j)
+                assert(std::memcmp(matrix.data() + j * rows, specialized.data() + j * rows,
+                                   (j + 1) * sizeof(double)) == 0);
+        }
+    }
+    std::vector<double> outside_range(14 * 15);
+    outside_range.back() = 0x1p257;
+    assert(!lapack::try_prediction_qr(14, outside_range.data()));
+    assert(outside_range.back() == 0x1p257);
+    outside_range.back() = -0.0;
+    assert(!lapack::try_prediction_qr(14, outside_range.data()));
+    assert(std::signbit(outside_range.back()));
+}
+
 int main() {
     using namespace kalos;
+    check_hessenberg_prediction_qr();
     // A singular proper covariance must retain its nonzero direction through
     // conditioning and prediction. Expectations below are direct 2x2 Gaussian
     // identities for P = [2,1]'[2,1], z=[1,.5], and H=.25.
