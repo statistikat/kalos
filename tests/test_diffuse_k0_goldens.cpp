@@ -4,8 +4,9 @@
 // validation/evidence/native/k0-structural-goldens/k0-goldens-x86_64.txt,
 // captured at HEAD 64c5804 (before the structural k = 0 steps shipped) with
 // drivers/m16-item30-goldens.cpp. The panels pin the same decisions. The
-// differenced controls and former SLICOT initializer cases allow QR
-// roundoff. Coverage includes both frozen k = 0 shapes and the S7 coverage row's
+// differenced controls, former SLICOT initializer cases and three small
+// Windows QR replays allow numeric roundoff. Coverage includes both frozen
+// k = 0 shapes and the S7 coverage row's
 // gapped / mean != 0 / near-boundary-root arms, the zero-horizon arm, the
 // canonical k = 0 refusal arms, and the thirteen non-k0 controls of the
 // item-29 corpus (the D4-armed flagship, gapped, near-unit-root, period-4
@@ -255,7 +256,7 @@ std::vector<std::string> split_payload(const std::string& produced) {
 std::size_t mismatches = 0;
 std::size_t compared_lines = 0;
 
-bool close_number(const std::string& expected, const std::string& actual, double tolerance = 1e-9) {
+bool close_number(const std::string& expected, const std::string& actual, double tolerance) {
     if (expected == actual) return true;
     char *expected_end, *actual_end;
     const double want = std::strtod(expected.c_str(), &expected_end);
@@ -266,7 +267,8 @@ bool close_number(const std::string& expected, const std::string& actual, double
            std::abs(got - want) <= tolerance * std::max(1.0, std::abs(want));
 }
 
-bool same_numeric_line(const std::string& id, const std::string& expected, const std::string& actual) {
+bool same_numeric_line(const std::string& id, const std::string& expected, const std::string& actual,
+                       double tolerance) {
     const auto want = split_fields(expected, ' ');
     const auto got = split_fields(actual, ' ');
     if (want.empty() || want.size() != got.size() || want[0] != got[0]) return false;
@@ -280,19 +282,19 @@ bool same_numeric_line(const std::string& id, const std::string& expected, const
                alternate.replace(clipped, std::strlen(" clipped=0 "), " clipped=1 ") == actual;
     }
     if (tag == "SUM")
-        return want.size() == 3 && want[1] == got[1] && close_number(want[2], got[2]);
+        return want.size() == 3 && want[1] == got[1] && close_number(want[2], got[2], tolerance);
     if (tag == "RES") {
         for (std::size_t i = 1; i < want.size(); ++i) {
             const auto equals = want[i].find('=');
             if (equals == std::string::npos || got[i].find('=') != equals ||
                 want[i].substr(0, equals) != got[i].substr(0, equals) ||
-                !close_number(want[i].substr(equals + 1), got[i].substr(equals + 1))) return false;
+                !close_number(want[i].substr(equals + 1), got[i].substr(equals + 1), tolerance)) return false;
         }
         return true;
     }
     // This initializer has a seasonal root of 0.999. Only its initial
     // covariance needs the wider band measured against the old solver.
-    const double tolerance = id == "k0-nearboundary-seasonal" && tag == "INITCOV" ? 1e-8 : 1e-9;
+    if (id == "k0-nearboundary-seasonal" && tag == "INITCOV") tolerance = 1e-8;
     return want.size() == 2 &&
            (tag == "PRED" || tag == "FVAR" || tag == "INNO" || tag == "STDI" ||
             tag == "FSTATE" || tag == "INITCOV" || tag == "INITDIFF" ||
@@ -311,6 +313,14 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
     const auto start = find_arm_start(panel, id, 0);
     const auto expected = arm_expected(panel, start);
     const auto actual = split_payload(produced);
+    double tolerance = allow_roundoff ? 1e-9 : 0.0;
+#ifdef _WIN32
+    // UCRT64 can land on adjacent doubles in these small stationary fits.
+    // Keep flags, counts and the update sequence exact.
+    if (id == "syn-stat-arma21" || id == "k0-arma21-mean" || id == "k0-nearboundary") {
+        tolerance = 1e-12;
+    }
+#endif
     if (expected.size() != actual.size()) {
         std::printf("ARM %s LINE-COUNT expected=%zu actual=%zu\n", id.c_str(),
                     expected.size(), actual.size());
@@ -324,7 +334,7 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
         if (expected[i] == actual[i]) continue;
         identical = false;
         if (first == static_cast<std::size_t>(-1) &&
-            !(allow_roundoff && same_numeric_line(id, expected[i], actual[i]))) {
+            !(tolerance > 0 && same_numeric_line(id, expected[i], actual[i], tolerance))) {
             first = i;
         }
     }
