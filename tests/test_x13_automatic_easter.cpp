@@ -190,6 +190,19 @@ void run_case(golden_x13auto_eas::Case c) {
     c.native_ll = pin.likelihood;
     c.native_aicc_final = pin.aicc;
   }
+  // The stationary outlier refits now carry the mean. AirPassengers reaches
+  // the Java final model and the trading-day fixture's first Easter re-fire
+  // reaches the Java likelihood stream. Retain the frozen replay itself.
+  if (tag == "rsa4/air") {
+    c.native_orders = c.jvm_orders;
+    c.native_ll = c.jvm_ll;
+    c.native_aicc_final = c.jvm_aicc_final;
+    c.agree = true;
+  } else if (tag == "rsa4/tdeff") {
+    auto& firing = c.firings[1];
+    for (int k = 0; k < 4; ++k) firing.native_aicc[k] = firing.jvm_aicc[k];
+    firing.state_clean = 1;
+  }
 
   // Margin discipline: every pinned decision is far from its threshold.
   for (int i = 0; i < c.n_firings; ++i)
@@ -264,7 +277,7 @@ void run_case(golden_x13auto_eas::Case c) {
     // The QR replays shifted a few re-fire objective values. Keep both
     // observed pins here and independently require the same selected arm.
     std::uint64_t qr_pins[4] = {};
-    if (tag == "rsa4/tdeff" && eas > 0) {
+    if (tag == "rsa4/tdeff" && eas == 2) {
       qr_pins[0] = 0x4093e60e4a2a94cdULL;
       qr_pins[2] = 0x4093edcf70e452daULL;
     } else if (tag == "rsa5c/tdeff" && eas == 2) {
@@ -349,6 +362,11 @@ void run_case(golden_x13auto_eas::Case c) {
         tag + ": final log-likelihood bits (<= 64 ulp)");
   check(close_within_ulp(r.aicc, from_bits(c.native_aicc_final), 64),
         tag + ": final aicc bits (<= 64 ulp)");
+  if (tag == "rsa4/air") {
+    check(r.variables.size() == 1 && r.variables.front().type == kalos::OutlierType::Additive
+              && r.variables.front().position == 28,
+          tag + ": only the Java-selected May 1951 AO lands");
+  }
 }
 
 // The gate and refusal shape of the easter request (21-I stage 2): the easter
