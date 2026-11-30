@@ -509,6 +509,29 @@ int main() {
         catch (const std::invalid_argument&) { rejected = true; }
         check(rejected, "forecast errors on an unavailable fit");
 
+        // A landed (0,1,0)(0,1,0)[12] still has an innovation variance.
+        // Its first 12 impulse weights are one and its 13th weight is two.
+        kalos::X13AutomaticFitResult integrated_noise{};
+        integrated_noise.status = "available";
+        integrated_noise.d = integrated_noise.bd = 1;
+        integrated_noise.fit.frequency = 12;
+        integrated_noise.fit.preadjustment.a1.assign(60, 0.0);
+        integrated_noise.effective_observations = 47;
+        auto& likelihood = integrated_noise.stock_likelihood.emplace();
+        likelihood.start_year = 2005;
+        likelihood.start_month = 1;
+        likelihood.estimated_parameters = 1;
+        likelihood.residual_ssq = 4.0 * 46;
+        likelihood.full_residuals.assign(47, 0.0);
+        const auto errors = kalos::x13_automatic_forecast_errors(integrated_noise, 13);
+        check(errors.status == "available" && errors.standard_errors.size() == 13,
+              "integrated white noise has forecast standard errors");
+        for (int h = 1; h <= 13; ++h) {
+            const double variance = 4.0 * (h == 13 ? 16 : h);
+            check(std::abs(errors.standard_errors[h - 1] - std::sqrt(variance)) < 1e-12,
+                  "integrated white-noise forecast variance follows its impulse weights");
+        }
+
         for (const auto& cell : jvm) {
             // Measured classes (see the panel README; every input to the y_ef
             // unit — response, extended design, coefficients, ssq, ARMA,
