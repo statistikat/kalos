@@ -142,6 +142,7 @@ jobs:
             python
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-libgomp
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
@@ -151,13 +152,19 @@ jobs:
           python tools/verify-migration.py
       - name: Cache pinned Windows provider
         id: provider
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ci-openblas
           key: kalos-openblas-ucrt64-v1-${{ hashFiles('dependencies/openblas.lock.json', 'tools/build-openblas.py') }}
       - name: Build pinned LP64 OpenBLAS for Windows
         if: steps.provider.outputs.cache-hit != 'true'
         run: /usr/bin/python tools/build-openblas.py --prefix "$PWD/.ci-openblas" --jobs 2
+      - name: Cache the completed Windows provider build
+        if: steps.provider.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-openblas
+          key: ${{ steps.provider.outputs.cache-primary-key }}
       - name: Build and test the native Windows library and installed consumer
         env:
           CMAKE_GENERATOR: Ninja
