@@ -3689,12 +3689,12 @@ int main() {
         MaskedSeries hole{values,std::vector<std::uint8_t>(values.size(),1)};
         hole.missing.assign(values.size(),0); hole.missing[9]=1;
         invalid([&]{x11_selection_pass(hole,4,1,msr_requests,0,X11SigmaPolicy::legacy);});
-        // The three-annual-radius floor and the four-cycle original calendar.
+        // The three-annual-radius floor and the three-cycle original calendar.
         const std::vector<double> tiny(values.begin(),values.begin()+9);
         const MaskedSeries ytiny{tiny,std::vector<std::uint8_t>(9,0)};
         invalid([&]{x11_selection_pass(ytiny,4,1,msr_requests,0,X11SigmaPolicy::legacy);});
         invalid([&]{x11_selection_pass(y,4,1,msr_requests,0,X11SigmaPolicy::legacy,
-            X11MsrIterationPolicy::jdplus,1.5,2.5,25,0);}); // 15 < four cycles
+            X11MsrIterationPolicy::jdplus,1.5,2.5,29,0);}); // 11 < three cycles
         // The fixed length itself must fit the series.
         invalid([&]{x11_selection_pass(ytiny,4,1,fixed5,23,X11SigmaPolicy::legacy);});
     }

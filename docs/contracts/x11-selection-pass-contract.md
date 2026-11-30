@@ -42,7 +42,7 @@ policy (default `jdplus`). Validation: complete observations (the pinned
 `X11Kernel.check` refuses missing values), frequency 4/12, 1-based
 first period, the fixed-pass arithmetic floors (`n >= 3*(frequency/2) +
 frequency`, `n >= trend_length` including the length selected at each
-stage), non-negative horizons with at least four cycles of original
+stage), non-negative horizons with at least three cycles of original
 calendar, and one request per calendar period (the plan rejects others).
 `status` is `"available"` or `unsupported:<stage>` (see below); unsupported
 runs keep the stage records and plans but no tables.

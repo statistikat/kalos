@@ -839,7 +839,7 @@ void t05_quick_shape_chain() {
   // the pre-round anchor sequence, exact: with the machine off neither the
   // initial outlier round nor its conditional regtest entry exists (the
   // pinned calc fires regressionTest0 only inside the needOutliers branch,
-  // and only when outliers0 returns Unchanged - calc offsets 137-189).
+  // and only when outliers0 returns Changed - calc offsets 137-189).
   const char* want[] = {"init", "transformation", "meantest0", "accept0"};
   bool prefix_ok = r.chain.size() >= 4;
   for (std::size_t i = 0; i < 4 && prefix_ok; ++i) {
@@ -1059,7 +1059,7 @@ void t08_full_case() {
   check_eq_i(r.bp, 0, "full case: bp pinned");
   check_eq_i(r.bd, 1, "full case: bd pinned");
   check_eq_i(r.bq, 1, "full case: bq pinned");
-  check_eq_i(static_cast<int>(r.chain.size()), 19,
+  check_eq_i(static_cast<int>(r.chain.size()), 20,
              "full case: chain size pinned");
   check_available_shape(r, shock_request(), "full case");
 
@@ -1087,12 +1087,11 @@ void t08_full_case() {
   check_final_echo(r, "full case");
 
   // --- chain: the pinned anchor sequence and machine coverage ---
-  // calc offsets 137-189: a Changed outliers0 jumps past regressionTest0,
-  // so the full case (the spike lands at outliers0) carries no regtest0.
-  const char* want[] = {"init", "transformation", "meantest0", "outliers0",
-                        "accept0"};
-  bool prefix_ok = r.chain.size() >= 5;
-  for (std::size_t i = 0; i < 5 && prefix_ok; ++i) {
+  // The initial regression test follows a changed outlier set.
+  const std::vector<std::string> want = {"init", "transformation", "meantest0",
+                                        "outliers0", "regtest0", "accept0"};
+  bool prefix_ok = r.chain.size() >= want.size();
+  for (std::size_t i = 0; i < want.size() && prefix_ok; ++i) {
     prefix_ok = r.chain[i].stage == want[i];
   }
   check(prefix_ok, "full case: pre-round anchor sequence pinned");
