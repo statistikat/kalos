@@ -18,6 +18,7 @@
 // docs/contracts/estimation-control-contract.md.
 #include <cstdlib>
 #include "kalos/estimation_control.hpp"
+#include "kalos/detail/ssq_levmar.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -601,6 +602,22 @@ void check_pinned_lm_corpus() {
 } // namespace
 
 int main() {
+    // First unstable LM step in the Croatia aviation RSA3 replay. The
+    // stabilized point is from SarimaMapping2.validate in JDemetra+ 3.9.0.
+    {
+        const kalos::detail::SarimaSsqDomain domain(2, 0, 2, 0);
+        std::vector<double> estimate{
+            0x1.9f05d34a3fa9ap2, -0x1.af4cefd044c48p1,
+            0x1.ba57007be0f84p2, 0x1.9d447ffe0796dp-2};
+        const std::vector<double> expected{
+            -0x1.5c34f5a485a01p-2, -0x1.1c3c4a24d5fp-4,
+            0x1.a37a1675b1c34p-3, 0x1.199e80402e32p-7};
+        if (domain.validate(estimate) != kalos::detail::SsqParamValidation::Changed ||
+            estimate != expected) {
+            std::fprintf(stderr, "Unstable SARIMA trial disagrees with the Java mapping\n");
+            return 1;
+        }
+    }
     threads("2");
     for (const auto& c : cases) check_case(c);
 

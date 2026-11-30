@@ -11,6 +11,7 @@
 #include "jvm_arma_diagnostics.h"
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -379,6 +380,31 @@ int main() {
         }
         if (!threw) {
             std::printf("FAIL accept envelope (neff > n)\n");
+            ++failures;
+        }
+    }
+
+    // Java's modified Ljung-Box filter factors the full conditional
+    // covariance when regular and seasonal AR terms are both present.
+    {
+        ModelControllerRequest req;
+        req.residuals.resize(96);
+        std::uint32_t state = 134;
+        for (double& value : req.residuals) {
+            state = 1664525u * state + 1013904223u;
+            value = (static_cast<double>(state >> 24) - 128.0) / 128.0;
+        }
+        req.phi = {0.4, 0.15};
+        req.bphi = {-0.3};
+        req.btheta = {-0.55};
+        req.period = req.annual_frequency = 12;
+        req.effective_observations = static_cast<int>(req.residuals.size());
+        req.free_parameters = 4;
+        const auto result = model_controller_accept(req);
+        if (!result.lb_built || !(std::abs(result.rvr - 0.8811005693961044) <= 1e-12)
+            || !(std::abs(result.rtval - 0.21784645376650041) <= 1e-12)
+            || !(std::abs(result.lb_value - 105.1737532741596) <= 1e-10)) {
+            std::printf("FAIL accept wiring (regular and seasonal AR)\n");
             ++failures;
         }
     }

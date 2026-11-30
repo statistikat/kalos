@@ -183,9 +183,9 @@ void check_comparator_contract() {
 void run_case(golden_x13auto_eas::Case c) {
   const std::string tag = std::string(c.tpl) + "/" + c.corpus;
   const bool degenerate = std::strcmp(c.corpus, "clean") == 0;
-  // The stationary outlier refits now carry the mean. AirPassengers reaches
-  // the Java final model and the trading-day fixture's first Easter re-fire
-  // reaches the Java likelihood stream. Retain the frozen replay itself.
+  // The stationary outlier refits carry the mean. AirPassengers reaches
+  // the Java final model and both RSA4 trading-day re-fires reach the Java
+  // likelihood stream. Retain the frozen replay itself.
   if (tag == "rsa4/air") {
     c.native_orders = c.jvm_orders;
     c.native_ll = c.jvm_ll;
@@ -198,10 +198,13 @@ void run_case(golden_x13auto_eas::Case c) {
     c.native_ll = c.jvm_ll;
     c.native_aicc_final = c.jvm_aicc_final;
     c.agree = true;
+    for (int i : {1, 2}) c.firings[i].native_aicc[0] = c.firings[i].jvm_aicc[0];
   } else if (tag == "rsa4/tdeff") {
-    auto& firing = c.firings[1];
-    for (int k = 0; k < 4; ++k) firing.native_aicc[k] = firing.jvm_aicc[k];
-    firing.state_clean = 1;
+    for (int i : {1, 2}) {
+      auto& firing = c.firings[i];
+      for (int k = 0; k < 4; ++k) firing.native_aicc[k] = firing.jvm_aicc[k];
+      firing.state_clean = 1;
+    }
   }
 
   // Margin discipline: every pinned decision is far from its threshold.
@@ -274,19 +277,21 @@ void run_case(golden_x13auto_eas::Case c) {
     for (int k = 0; k < 4; ++k)
       check(std::isfinite(stream[k]),
             tag + ": firing " + std::to_string(eas) + " arm aicc finite");
-    // The QR replays shifted a few re-fire objective values. Keep both
-    // observed pins here and independently require the same selected arm.
-    std::uint64_t qr_pins[4] = {};
-    if (tag == "rsa4/tdeff" && eas == 2) {
-      qr_pins[0] = 0x4093e60e4a2a94cdULL;
-      qr_pins[2] = 0x4093edcf70e452daULL;
-    } else if (tag == "rsa5c/tdeff" && eas == 2) {
-      qr_pins[1] = 0x4083212efd49e136ULL;
-      qr_pins[3] = 0x40831d234a8ee568ULL;
+    // The RSA5c re-fires still use a different model state. Pin the native
+    // likelihoods after the SARIMA stabilization arithmetic was aligned.
+    if (tag == "rsa5c/tdeff" && eas == 1) {
+      check(close_within_ulp(stream[1], from_bits(f.jvm_aicc[1]), 64),
+            tag + ": first Easter candidate matches Java");
     }
+    const std::uint64_t rsa5c_refire_pins[2][4] = {
+        {0x4081484e4c262dc2ULL, 0x40815a651184190dULL,
+         0x4081595ceb0b5733ULL, 0x408158295acae7c1ULL},
+        {0x40831032895e5ba2ULL, 0x4083212f26c73436ULL,
+         0x40831d493a797bb8ULL, 0x40831d234a5546e2ULL}};
     for (int k = 0; k < 4; ++k) {
-      const bool pinned = close_within_ulp(stream[k], from_bits(f.native_aicc[k]), 64) ||
-                          (qr_pins[k] && close_within_ulp(stream[k], from_bits(qr_pins[k]), 64));
+      const auto expected = tag == "rsa5c/tdeff" && eas > 0 && eas <= 2
+                              ? rsa5c_refire_pins[eas - 1][k] : f.native_aicc[k];
+      const bool pinned = close_within_ulp(stream[k], from_bits(expected), 64);
       if (!pinned)
         std::printf("%s: firing %d arm %d aicc %a\n", tag.c_str(), eas, k, stream[k]);
       check(pinned, tag + ": firing " + std::to_string(eas) + " arm "
