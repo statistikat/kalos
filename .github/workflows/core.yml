@@ -40,12 +40,20 @@ jobs:
       #   The cache key below is derived from the source tarball sha - bump it
       #   together with dependencies/openblas.lock.json.
       - name: Cache pinned OpenBLAS
-        uses: actions/cache@v4
+        id: provider
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/openblas
           key: openblas-0.3.34-cd7e12986832-${{ runner.os }}-${{ runner.arch }}
       - name: Build pinned OpenBLAS
+        if: steps.provider.outputs.cache-hit != 'true'
         run: python tools/build-openblas.py --prefix "${{ runner.temp }}/openblas" --jobs 2
+      - name: Cache the completed provider build
+        if: steps.provider.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/openblas
+          key: ${{ steps.provider.outputs.cache-primary-key }}
       - name: Provider fingerprint
         shell: bash
         run: |

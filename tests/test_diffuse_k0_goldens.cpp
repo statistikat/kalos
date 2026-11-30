@@ -3,9 +3,9 @@
 // adoption ruling of 2026-11-28). This test replays the frozen oracle panel
 // validation/evidence/native/k0-structural-goldens/k0-goldens-x86_64.txt,
 // captured at HEAD 64c5804 (before the structural k = 0 steps shipped) with
-// drivers/m16-item30-goldens.cpp. Stationary replays are byte-exact. The
-// differenced controls pin the same decisions and allow roundoff from the
-// pivoted QR stationary initializer. Coverage: both frozen k = 0 shapes, the S7 coverage row's
+// drivers/m16-item30-goldens.cpp. The panels pin the same decisions. The
+// differenced controls and former SLICOT initializer cases allow QR
+// roundoff. Coverage includes both frozen k = 0 shapes and the S7 coverage row's
 // gapped / mean != 0 / near-boundary-root arms, the zero-horizon arm, the
 // canonical k = 0 refusal arms, and the thirteen non-k0 controls of the
 // item-29 corpus (the D4-armed flagship, gapped, near-unit-root, period-4
@@ -14,6 +14,7 @@
 // (m15-item30-route_probe.cpp dump) at %.17g. The corpus inputs are read
 // from the frozen item-29 corpus; nothing here re-mints a series.
 #include "kalos/diffuse_state_space.hpp"
+#include "kalos/state_space.hpp"
 #include "native_replay_platform.hpp"
 
 #include <algorithm>
@@ -265,7 +266,7 @@ bool close_number(const std::string& expected, const std::string& actual) {
            std::abs(got - want) <= 1e-9 * std::max(1.0, std::abs(want));
 }
 
-bool same_differenced_line(const std::string& expected, const std::string& actual) {
+bool same_numeric_line(const std::string& expected, const std::string& actual) {
     const auto want = split_fields(expected, ' ');
     const auto got = split_fields(actual, ' ');
     if (want.empty() || want.size() != got.size() || want[0] != got[0]) return false;
@@ -287,8 +288,15 @@ bool same_differenced_line(const std::string& expected, const std::string& actua
             tag == "FINALCOV" || tag == "FINALDIFF") && close_number(want[1], got[1]);
 }
 
+bool allow_qr_roundoff(const Case& c) {
+    if (c.d != 0 || c.seasonal_d != 0) return true;
+    if (native_replay::macos_arm64_qr) return false;
+    const auto arma = stationary_arma(c.ar, c.ma, c.sar, c.sma, c.freq);
+    return arma.state_space.transition.rows() >= 8; // former SLICOT size gate
+}
+
 void check_arm(const std::vector<std::string>& panel, const std::string& id,
-               const std::string& produced, bool differenced = false) {
+               const std::string& produced, bool allow_roundoff = false) {
     const auto start = find_arm_start(panel, id, 0);
     const auto expected = arm_expected(panel, start);
     const auto actual = split_payload(produced);
@@ -305,7 +313,7 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
         if (expected[i] == actual[i]) continue;
         identical = false;
         if (first == static_cast<std::size_t>(-1) &&
-            !(differenced && same_differenced_line(expected[i], actual[i]))) {
+            !(allow_roundoff && same_numeric_line(expected[i], actual[i]))) {
             first = i;
         }
     }
@@ -323,6 +331,7 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
 } // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string corpus = KALOS_K0_CORPUS;
     const char* file = native_replay::macos_arm64_qr ?
         "/k0-goldens-macos-arm64-qr.txt" : "/k0-goldens-x86_64.txt";
@@ -336,7 +345,7 @@ int main() {
                               "leadgap-airline-x"};
     for (const auto* id : case_ids) {
         const auto c = load_case(corpus, id);
-        check_arm(panel, id, run_case_lines(c, 0.0), c.d != 0 || c.seasonal_d != 0);
+        check_arm(panel, id, run_case_lines(c, 0.0), allow_qr_roundoff(c));
     }
 
     // Dossier S7 coverage-row arms assigned to this slice (captured with the
@@ -345,7 +354,7 @@ int main() {
     {
         auto c = load_case(corpus, "syn-stat-sarma11");
         for (const auto index : {18U, 42U, 43U, 101U, 200U}) c.missing[index] = 1;
-        check_arm(panel, "k0-sarma11-gap", run_case_lines(c, 0.0));
+        check_arm(panel, "k0-sarma11-gap", run_case_lines(c, 0.0), allow_qr_roundoff(c));
     }
     {
         const auto c = load_case(corpus, "syn-stat-arma21");
@@ -363,11 +372,11 @@ int main() {
         c.ma = {-0.3};
         c.sar = {0.999};
         c.sma = {-0.2};
-        check_arm(panel, "k0-nearboundary-seasonal", run_case_lines(c, 0.0));
+        check_arm(panel, "k0-nearboundary-seasonal", run_case_lines(c, 0.0), allow_qr_roundoff(c));
     }
     {
         const auto c = load_case(corpus, "syn-stat-sarma11");
-        check_arm(panel, "k0-zerohorizon", run_zero_horizon_lines(c));
+        check_arm(panel, "k0-zerohorizon", run_zero_horizon_lines(c), allow_qr_roundoff(c));
     }
     {
         const auto c = load_case(corpus, "syn-stat-arma21");

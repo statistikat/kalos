@@ -24,6 +24,7 @@
 
 #include "kalos/arma_optimizer.hpp"
 #include "kalos/x13_automatic.hpp"
+#include "native_replay_platform.hpp"
 
 #include "jvm_x13_automatic_td.h"
 
@@ -132,11 +133,12 @@ void run_case(golden_x13auto_td::Case c) {
   // The exactly differenced clean series lands on the QR initializer's
   // previously qualified native model.
   if (std::strcmp(c.corpus, "clean") == 0) {
-    c.native_mean = 0;
-    c.native_orders = "0 1 1 0 1 1";
-    c.native_ll = 0x40a3e752afd80d46ULL;
-    c.native_aicc = 0xc0b3d7d464c02895ULL;
-    c.native_n_outliers = 4;
+    const auto& pin = native_replay::clean_calendar;
+    c.native_mean = pin.mean;
+    c.native_orders = pin.orders;
+    c.native_ll = pin.likelihood;
+    c.native_aicc = pin.aicc;
+    c.native_n_outliers = pin.outliers;
   }
   const kalos::X13AutomaticFitResult r = kalos::x13_automatic_fit(request);
   check(r.status == "available", tag + ": available");
