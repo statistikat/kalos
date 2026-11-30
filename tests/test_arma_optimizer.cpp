@@ -1,4 +1,5 @@
 #include "kalos/arma_optimizer.hpp"
+#include "kalos/detail/ssq_deviances.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -86,6 +87,16 @@ int main() {
             {{.995}, {0}}, {{-.995}, {0}}, {{}, {}}, {{-.985}, {0}}
         }});
         const auto point = near_boundary.initial_coordinates();
+        const auto differences = kalos::detail::pinned_backfilter_apply(
+            kalos::detail::pinned_differencing_polynomial(period, 1, 1), seasonal.values);
+        const std::vector<double> jvm{-.995, -.995, -.985};
+        const auto full_profile = kalos::detail::pinned_deviances_evaluate(
+            differences, 1, 0, 1, 1, period, {}, jvm);
+        const auto scalar_profile = kalos::detail::pinned_stationary_scalar_profile(
+            differences, 1, 0, 1, 1, period, jvm);
+        assert(full_profile && scalar_profile && *scalar_profile == full_profile->log_likelihood);
+        const std::vector<double> zero(differences.size());
+        assert(!kalos::detail::pinned_stationary_scalar_profile(zero, 1, 0, 1, 1, period, jvm));
         const auto run = [&] {
             const auto exact = optimize_arma_objective(seasonal, design, near_boundary, point,
                 period, 1, 1, 0, 1e-10, 0, one_point);
