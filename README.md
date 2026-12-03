@@ -60,6 +60,21 @@ it fails. With Homebrew LLVM and OpenBLAS, use
 `-DOpenMP_omp_LIBRARY=/opt/homebrew/opt/libomp/lib/libomp.dylib` (adjust the prefix
 for Intel Macs). Never bypass duplicate-runtime errors with environment overrides.
 
+## OpenMP performance
+
+Kalos can parallelize independent series, eligible X-13 outlier positions, X-13
+ARMA candidate grids and calendar fits, and TRAMO outlier tables for long scans.
+Model-selection decisions and winner searches retain their original order.
+
+In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
+were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
+Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the
+combined build at two threads, the X-13 calendar sample was 4.8% faster and
+the TRAMO outlier sample was effectively flat.
+
+The combined build matched all 949 Eurostat cases bit for bit at 1, 2, 4,
+and 6 threads. [Full source audit, benchmark cases, and qualification](https://github.com/statistikat/kalos_development_info/blob/main/KALOS_OPENMP_SRC_AUDIT.md)
+
 ## Eurostat benchmark by preset
 
 Median milliseconds per single-series fit on macOS arm64 with R 4.5.2.
@@ -84,34 +99,34 @@ reference byte for byte at every thread count. The Java column compares timing.
 
 | Preset | Eurostat series | Native 1 thread | Native 2 threads | Native 4 threads | Native 6 threads | Java |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| RSA0 | AT industry | 6.0 | 6.6 | 6.1 | 6.0 | 40.0 |
-| RSA0 | HR aviation | 5.3 | 5.2 | 5.4 | 5.4 | 41.0 |
-| RSA1 | AT industry | 17.7 | 16.7 | 15.3 | 15.6 | 58.0 |
-| RSA1 | HR aviation | 161.8 | 141.5 | 131.1 | 134.4 | 238.3 |
-| RSA2c | AT industry | 26.8 | 22.8 | 21.0 | 21.1 | 70.5 |
-| RSA2c | HR aviation | 79.3 | 65.8 | 58.3 | 61.2 | 138.4 |
-| RSA3 | AT industry | 132.2 | 125.6 | 122.5 | 122.1 | 131.3 |
-| RSA3 | HR aviation | 595.1 | 546.1 | 528.3 | 527.8 | 778.7 |
-| RSA4 | AT industry | 95.2 | 86.0 | 81.2 | 82.5 | 120.1 |
-| RSA4 | HR aviation | 685.2 | 626.9 | 596.1 | 609.6 | 816.2 |
-| RSA5c | AT industry | 128.3 | 114.1 | 108.1 | 110.6 | 157.5 |
-| RSA5c | HR aviation | 1,188.9 | 1,137.0 | 1,112.8 | 1,127.4 | 1,387.2 |
+| RSA0 | AT industry | 5.9 | 6.1 | 6.3 | 6.0 | 43.8 |
+| RSA0 | HR aviation | 5.4 | 5.4 | 5.2 | 5.3 | 37.7 |
+| RSA1 | AT industry | 16.8 | 16.0 | 15.0 | 14.8 | 54.7 |
+| RSA1 | HR aviation | 161.9 | 142.8 | 132.1 | 135.4 | 236.7 |
+| RSA2c | AT industry | 26.5 | 22.3 | 19.7 | 20.5 | 73.3 |
+| RSA2c | HR aviation | 79.7 | 65.3 | 57.6 | 59.8 | 137.0 |
+| RSA3 | AT industry | 129.2 | 119.7 | 111.8 | 111.1 | 133.1 |
+| RSA3 | HR aviation | 602.8 | 548.2 | 519.0 | 529.4 | 783.9 |
+| RSA4 | AT industry | 94.8 | 79.7 | 71.3 | 73.0 | 118.2 |
+| RSA4 | HR aviation | 693.9 | 611.9 | 573.7 | 584.0 | 822.3 |
+| RSA5c | AT industry | 125.5 | 104.9 | 94.4 | 97.8 | 153.7 |
+| RSA5c | HR aviation | 1,197.7 | 1,084.1 | 1,043.0 | 1,052.2 | 1,396.9 |
 
 ### TRAMO–SEATS
 
 | Preset | Eurostat series | Native 1 thread | Native 2 threads | Native 4 threads | Native 6 threads | Java |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| RSA0 | AT industry | 6.7 | 6.9 | 6.8 | 6.7 | 35.3 |
-| RSA0 | HR aviation | 9.3 | 9.3 | 9.2 | 9.2 | 44.3 |
-| RSA1 | AT industry | 9.6 | 9.8 | 9.8 | 9.6 | 44.0 |
-| RSA1 | HR aviation | 11.1 | 11.3 | 11.2 | 11.2 | 46.0 |
-| RSA2 | AT industry | 11.2 | 11.1 | 11.1 | 11.3 | 53.3 |
-| RSA2 | HR aviation | 11.4 | 11.1 | 11.3 | 11.3 | 53.0 |
-| RSA3 | AT industry | 27.8 | 27.8 | 28.0 | 28.1 | 71.2 |
-| RSA3 | HR aviation | 16.4 | 16.3 | 16.3 | 16.5 | 54.8 |
-| RSA4 | AT industry | 23.8 | 23.8 | 23.6 | 23.9 | 62.2 |
-| RSA4 | HR aviation | 29.4 | 29.5 | 29.4 | 29.4 | 70.4 |
-| RSA5 | AT industry | 34.1 | 33.9 | 33.9 | 34.0 | 80.4 |
-| RSA5 | HR aviation | 60.0 | 60.5 | 61.5 | 60.9 | 105.5 |
-| RSAfull | AT industry | 28.7 | 29.3 | 29.3 | 29.1 | 71.7 |
-| RSAfull | HR aviation | 51.5 | 51.7 | 51.8 | 51.8 | 101.5 |
+| RSA0 | AT industry | 6.9 | 6.7 | 6.9 | 7.0 | 36.3 |
+| RSA0 | HR aviation | 9.3 | 9.3 | 9.3 | 9.1 | 41.9 |
+| RSA1 | AT industry | 9.6 | 9.8 | 9.8 | 9.9 | 43.3 |
+| RSA1 | HR aviation | 10.9 | 10.9 | 11.0 | 11.2 | 45.0 |
+| RSA2 | AT industry | 11.3 | 10.9 | 11.1 | 10.9 | 53.8 |
+| RSA2 | HR aviation | 11.4 | 11.2 | 11.3 | 11.4 | 53.6 |
+| RSA3 | AT industry | 28.3 | 28.6 | 28.2 | 28.1 | 70.4 |
+| RSA3 | HR aviation | 16.4 | 16.6 | 16.4 | 16.8 | 52.3 |
+| RSA4 | AT industry | 23.7 | 23.9 | 23.5 | 23.8 | 64.2 |
+| RSA4 | HR aviation | 29.6 | 29.6 | 30.0 | 29.9 | 71.5 |
+| RSA5 | AT industry | 34.0 | 34.0 | 34.2 | 34.3 | 77.4 |
+| RSA5 | HR aviation | 60.5 | 60.9 | 61.1 | 61.0 | 106.4 |
+| RSAfull | AT industry | 28.9 | 28.4 | 28.9 | 29.0 | 69.8 |
+| RSAfull | HR aviation | 52.3 | 52.9 | 52.6 | 52.7 | 104.6 |
