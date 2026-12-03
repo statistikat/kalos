@@ -1,3 +1,4 @@
+#include "kalos/batch_fit.hpp"
 #include "kalos/parallel.hpp"
 #include "kalos/transforms.hpp"
 
@@ -5,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -127,6 +129,40 @@ int main() {
     const auto filter_parallel = finite_filter(values, weights, offsets, interrupt);
     assert(filter_serial.values == filter_parallel.values);
     assert(filter_serial.missing == filter_parallel.missing);
+
+    const auto fit = [](std::size_t i) {
+        if (i == 9) throw std::invalid_argument("fit 9 failed");
+        return std::make_unique<std::size_t>(i * 3);
+    };
+    assert(fit_batch(0, fit, interrupt).empty());
+    for (const char* requested : {"1", "4"}) {
+        threads(requested);
+        const auto batch = fit_batch(131, fit, interrupt);
+        assert(batch.size() == 131);
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            if (i == 9) {
+                assert(fails([&] { std::rethrow_exception(std::get<0>(batch[i])); },
+                             "fit 9 failed"));
+            } else {
+                assert(*std::get<1>(batch[i]) == i * 3);
+            }
+        }
+    }
+#ifdef _OPENMP
+    // Inside a live outer team every fit sees the nested serial policy.
+    const auto teams = fit_batch(31, [](std::size_t) {
+        return std::make_pair(omp_get_num_threads(), parallel_info().selected_threads);
+    }, interrupt);
+    const int active_team = parallel_probe_threads(parallel_info());
+    for (const auto& job : teams) {
+        const auto [outer, inner] = std::get<1>(job);
+        assert(outer == active_team);
+        if (outer > 1) assert(inner == 1);
+    }
+#endif
+    assert(fails([&] {
+        fit_batch(2, fit, [] { throw std::runtime_error("batch cancelled"); });
+    }, "batch cancelled"));
 
     for (const auto bad : {"0", "65", "-1", "+2", "2.5", " 2", "two", "999999999999"}) {
         threads(bad);

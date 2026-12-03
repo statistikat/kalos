@@ -18,12 +18,14 @@
 // docs/contracts/estimation-control-contract.md.
 #include <cstdlib>
 #include "kalos/estimation_control.hpp"
+#include "kalos/detail/ssq_deviances.hpp"
 #include "kalos/detail/ssq_levmar.hpp"
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -31,6 +33,49 @@
 #include <vector>
 
 namespace {
+
+void check_deviances_workspace() {
+    using namespace kalos::detail;
+    PinnedDeviancesWorkspace workspace;
+    const std::vector<double> y{1., 2., -1., 4., 1., -3., 2., 1.};
+    const std::vector<double> sparse{0., -0., 0., 0., 0., 1., 0., 0.};
+    const std::vector<std::vector<double>> design{{2., 1., 0., -1., 0., 1., 2., 3.}, sparse};
+    const auto same_vector = [](const std::vector<double>& a, const std::vector<double>& b) {
+        return a.size() == b.size() &&
+            (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(double)) == 0);
+    };
+    const auto compare = [&](const std::vector<double>& response,
+                             const std::vector<std::vector<double>>& columns,
+                             PinnedComputerShape shape, int seasonal_ma,
+                             bool expected_available) {
+        const std::vector<double> point = seasonal_ma ? std::vector<double>{0.25, -0.5}
+                                                     : std::vector<double>{0.25};
+        PinnedRegressionDiagnostics fresh_diagnostics, reused_diagnostics;
+        const auto fresh = pinned_deviances_evaluate_multi(response, 0, 0, 1, seasonal_ma, 4,
+            columns, point, shape, &fresh_diagnostics);
+        const auto reused = workspace.evaluate(response, 0, 0, 1, seasonal_ma, 4,
+            columns, point, shape, &reused_diagnostics);
+        assert(fresh.has_value() == expected_available);
+        assert(reused.has_value() == expected_available);
+        if (!reused) return;
+        const auto scalars = [](const PinnedMachinePoint& fit) {
+            return std::vector<double>{fit.ssq_err, fit.ldet, fit.factor, fit.ssq_e,
+                fit.log_likelihood, fit.coefficient, fit.uc00, fit.tstat};
+        };
+        assert(reused->rank == fresh->rank);
+        assert(same_vector(scalars(*reused), scalars(*fresh)));
+        assert(same_vector(reused->b, fresh->b));
+        assert(same_vector(reused->e, fresh->e));
+        assert(same_vector(reused_diagnostics.qr_residuals, fresh_diagnostics.qr_residuals));
+        assert(same_vector(reused_diagnostics.unscaled_covariance, fresh_diagnostics.unscaled_covariance));
+    };
+    compare(y, design, PinnedComputerShape::Full, 1, true);
+    compare(y, design, PinnedComputerShape::Fixed, 0, true);
+    compare(y, {sparse, sparse}, PinnedComputerShape::Fixed, 1, false);
+    compare(y, {sparse, sparse}, PinnedComputerShape::Full, 1, true);
+    compare({3., 1., -2., 0.}, {{-0., 1., 0., 0.}}, PinnedComputerShape::Full, 0, true);
+    compare(y, design, PinnedComputerShape::Full, 1, true);
+}
 
 struct Case {
     const char* id;
@@ -713,6 +758,7 @@ int main() {
         std::printf("  reuse %s: ok\n", id);
     }
     check_pinned_lm_corpus();
+    check_deviances_workspace();
     std::printf("test_estimation_control: all checks passed\n");
     return 0;
 }

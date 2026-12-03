@@ -7,18 +7,23 @@
 // (tools/verify_outlier_scoring.cpp over validation/evidence/native/
 // outlier-scoring) carries the bit-level pinning of the JVM-facing values.
 #include "kalos/outlier_scoring.hpp"
+#include "kalos/parallel.hpp"
 #include "kalos/regression_likelihood.hpp"
 #include "kalos/detail/hostlineage.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cfenv>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -410,6 +415,87 @@ void check_scan() {
     std::printf("  scan: ok\n");
 }
 
+void check_parallel_scan() {
+    auto wide = spike_scan({OutlierType::Additive, OutlierType::LevelShift,
+                            OutlierType::TransitoryChange, OutlierType::SeasonalOutlier});
+    constexpr std::size_t rows = 384;
+    wide.series.values.resize(rows);
+    wide.series.missing.resize(rows);
+    wide.upper_bound = rows - 2;
+    wide.excluded.assign(rows * wide.types.size(), 0);
+    wide.excluded[12] = 1;
+    wide.arma[1] = {-0.41};
+    wide.design.columns = 1;
+    wide.design.values.resize(rows);
+    wide.design.coefficients = {0.0};
+    wide.design.fixed = {0};
+    for (std::size_t i = 0; i < rows; ++i) {
+        wide.series.values[i] = std::sin(i * .123) + .1 * std::cos(i * .431);
+        wide.design.values[i] = std::cos(i * .241);
+    }
+    wide.series.values[180] += 10.0;
+
+    const auto set_threads = [](const char* value) {
+#ifdef _WIN32
+        assert(_putenv_s("KALOS_NUM_THREADS", value ? value : "") == 0);
+#else
+        assert((value ? setenv("KALOS_NUM_THREADS", value, 1)
+                      : unsetenv("KALOS_NUM_THREADS")) == 0);
+#endif
+    };
+    const char* const previous = std::getenv("KALOS_NUM_THREADS");
+    const bool had_value = previous != nullptr;
+    const std::string previous_value = previous ? previous : "";
+    const auto owner = std::this_thread::get_id();
+    const auto run = [&](const OutlierScanRequest& request, std::size_t& checkpoints) {
+        auto result = kalos::scan_outlier_candidates(request, [&] {
+            assert(std::this_thread::get_id() == owner);
+            ++checkpoints;
+        });
+        assert(result.available && result.status == "ok");
+        return result;
+    };
+    const auto compare = [](const OutlierScanResult& lhs, const OutlierScanResult& rhs) {
+        assert(lhs.rows == rhs.rows && lhs.max_type == rhs.max_type &&
+               lhs.max_position == rhs.max_position && lhs.excluded_after == rhs.excluded_after);
+        assert(std::memcmp(&lhs.max_t_stat, &rhs.max_t_stat, sizeof(double)) == 0);
+        assert(lhs.t_table.size() == rhs.t_table.size());
+        assert(lhs.coefficient_table.size() == rhs.coefficient_table.size());
+        assert(std::memcmp(lhs.t_table.data(), rhs.t_table.data(),
+                           lhs.t_table.size() * sizeof(double)) == 0);
+        assert(std::memcmp(lhs.coefficient_table.data(), rhs.coefficient_table.data(),
+                           lhs.coefficient_table.size() * sizeof(double)) == 0);
+    };
+    const auto check_modes = [&](const OutlierScanRequest& request, bool expect_parallel) {
+        std::size_t serial_checks = 0, threaded_checks = 0;
+        set_threads("1");
+        const auto serial = run(request, serial_checks);
+        set_threads("2");
+        const auto multithreaded = kalos::parallel_probe_threads(kalos::parallel_info()) > 1;
+        compare(serial, run(request, threaded_checks));
+        assert(serial_checks == 2 + request.types.size());
+        if (expect_parallel && multithreaded) assert(threaded_checks > serial_checks);
+        else assert(threaded_checks == serial_checks);
+    };
+    check_modes(wide, true);
+
+    auto short_window = wide;
+    short_window.upper_bound = short_window.lower_bound + 96;
+    check_modes(short_window, false);
+    auto excluded = wide;
+    for (std::size_t j = 0; j < wide.types.size(); ++j)
+        std::fill_n(excluded.excluded.begin() + j * rows, rows - 80, 1);
+    check_modes(excluded, false);
+
+    const auto original_rounding = std::fegetround();
+    if (original_rounding != -1 && std::fesetround(FE_DOWNWARD) == 0) {
+        check_modes(wide, true);
+        assert(std::fegetround() == FE_DOWNWARD);
+        assert(std::fesetround(original_rounding) == 0);
+    }
+    set_threads(had_value ? previous_value.c_str() : nullptr);
+}
+
 // ---- Driver ----------------------------------------------------------------------
 
 struct DriverFixture {
@@ -776,6 +862,7 @@ int main() {
     check_fills();
     check_t_statistics();
     check_scan();
+    check_parallel_scan();
     check_driver();
     check_warm_start();
     std::printf("test_outlier_scoring: ok\n");

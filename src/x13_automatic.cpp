@@ -2305,11 +2305,12 @@ class AutomaticPipeline {
           columns.emplace_back(first, first + rows);
         }
         bool rejected = false;
+        detail::PinnedDeviancesWorkspace workspace;
         information.deviance = [&](const std::vector<double>& raw) -> std::optional<double> {
           const auto point = columns.empty()
               ? detail::pinned_deviances_evaluate(
                     y_d, orders.p, orders.bp, orders.q, orders.bq, request_.frequency, {}, raw)
-              : detail::pinned_deviances_evaluate_multi(
+              : workspace.evaluate(
                     y_d, orders.p, orders.bp, orders.q, orders.bq, request_.frequency, columns, raw);
           if (!point || (!columns.empty() && (point->rank != xcols ||
               point->e.size() != y_d.size() || !std::isfinite(point->ssq_e)))) {
