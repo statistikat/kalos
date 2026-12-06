@@ -18,6 +18,7 @@
 // pair. All eight doubles of every case are bit-compared (192 doubles).
 #include "kalos/residual_trading_days_tests.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -66,6 +67,31 @@ void compare(const std::string& id, const std::string& key, const kalos::Trading
         require(expected_bits[index] == actual_bits[index],
             id + " " + key + " " + (index == 0 ? "statistic" : "probability") +
             " expected " + std::to_string(expected.value) + " actual " + std::to_string(test.statistic));
+}
+// Independent quarterly oracle from JDemetra+ 3.9.0. On each dated TsData
+// below, ResidualTradingDaysTests.td2 with flast=0 calls
+// TradingDaysTest.maTest(data, false). Use different origins for the two
+// components so a shared or misinterpreted quarter index changes the answer.
+void check_quarterly_reference() {
+    std::vector<double> sa, irregular;
+    for (int i = 0; i < 64; ++i) {
+        sa.push_back(200 + i / 4.0 + (17 * i + 3) % 31 + (i * i + 13) % 19);
+        irregular.push_back(100 + (7 * i + 9) % 23 - (i * i + 1) % 17);
+    }
+    const auto test = kalos::residual_trading_days_tests(sa, 2004, 4, irregular, 2011, 10, 4);
+    const auto near_reference = [](const kalos::TradingDaysFTest& result, double f, double p) {
+        require(std::abs(result.statistic - f) < 2e-8 * (1 + f), "quarterly reference F");
+        require(std::abs(result.p_value - p) < 2e-8, "quarterly reference upper tail");
+    };
+    near_reference(test.sa_all, 0.69197976453915189, 0.65696395170630817);
+    near_reference(test.irregular_all, 0.90476153642418133, 0.49819186970356866);
+    compare("quarterly", "td-sa-last", test.sa_last, {test.sa_all.statistic, test.sa_all.p_value});
+    compare("quarterly", "td-i-last", test.irregular_last,
+            {test.irregular_all.statistic, test.irregular_all.p_value});
+
+    const auto shifted = kalos::residual_trading_days_tests(sa, 2005, 7, irregular, 2005, 7, 4);
+    near_reference(shifted.sa_all, 0.76905754443010788, 0.59742246508350827);
+    near_reference(shifted.irregular_all, 0.86587700845869131, 0.52569649413665687);
 }
 } // namespace
 
@@ -147,5 +173,6 @@ int main() {
     require(cases == 24, "expected 24 reference cases, got " + std::to_string(cases));
     require(components == 48, "expected 48 components, got " + std::to_string(components));
     require(compared == 192, "expected 192 bit claims, got " + std::to_string(compared));
+    check_quarterly_reference();
     std::cout << cases << " reference cases, " << compared << " public diagnostic doubles replayed bit-exact\n";
 }
