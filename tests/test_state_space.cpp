@@ -1,10 +1,13 @@
 #include "kalos/state_space.hpp"
+#include "kalos/detail/lapack.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 template<class Function>
 bool rejects(Function function) {
@@ -12,8 +15,41 @@ bool rejects(Function function) {
     return false;
 }
 
-// The two-RHS application must reproduce DGELSY even as the loading and
-// state order change between calls to the per-thread factor cache.
+// A unit shift is nilpotent, so P is the finite sum of shifted process
+// covariances. This gives an oracle independent of either LAPACK solve.
+void check_shift_covariance(const kalos::StationaryInitialization& result,
+                            const kalos::DenseMatrix& noise) {
+    constexpr long double covariance_tolerance = 1e-12;
+    constexpr long double residual_tolerance = 1e-10;
+    const auto m = noise.rows();
+    const auto process_entry = [&noise](std::size_t i, std::size_t j) {
+        return static_cast<long double>(noise(i, 0)) * noise(j, 0) +
+               static_cast<long double>(noise(i, 1)) * noise(j, 1);
+    };
+    for (std::size_t j = 0; j < m; ++j) {
+        for (std::size_t i = 0; i <= j; ++i) {
+            long double expected = 0;
+            for (std::size_t k = 0; j + k < m; ++k) expected += process_entry(i + k, j + k);
+            const long double covariance = result.covariance(i, j);
+            const long double process = process_entry(i, j);
+            const long double shifted = j + 1 < m ? result.covariance(i + 1, j + 1) : 0;
+            assert(result.covariance(i, j) == result.covariance(j, i));
+            assert(std::abs(result.process_covariance(i, j) - process) <=
+                   covariance_tolerance * std::max(1.0L, std::abs(process)));
+            assert(std::abs(covariance - expected) <=
+                   covariance_tolerance * std::max(1.0L, std::abs(expected)));
+            assert(std::abs(covariance - shifted - process) <=
+                   residual_tolerance * std::max({1.0L, std::abs(covariance),
+                                                  std::abs(shifted), std::abs(process)}));
+        }
+    }
+    assert(result.scaled_residual >= 0 && result.scaled_residual <= residual_tolerance);
+    // The stability certificate for the same shift is diag(m, m-1, ..., 1).
+    assert(std::abs(result.certificate_reciprocal_condition - 1.0 / m) <= covariance_tolerance);
+}
+
+// Exercise the two-RHS factor cache with repeated and alternating state
+// orders. Keep the exact DGELSY comparison for OpenBLAS.
 void check_shift_qr(std::size_t m, double loading) {
     using namespace kalos;
     DenseMatrix transition(m, m), noise(m, 2);
@@ -23,6 +59,10 @@ void check_shift_qr(std::size_t m, double loading) {
         noise(i, 1) = (i % 3 == 0) ? -0.25 : 0.0;
     }
     const auto result = stationary_initialization({transition, std::vector<double>(m), noise, 0});
+    if (std::string_view(lapack::provider_name()) == "R-configured BLAS/LAPACK") {
+        check_shift_covariance(result, noise);
+        return;
+    }
     const auto n = m * m;
     DenseMatrix system(n, n), rhs(n, 2);
     for (std::size_t j = 0; j < m; ++j) {

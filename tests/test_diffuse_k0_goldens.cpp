@@ -5,7 +5,9 @@
 // captured at HEAD 64c5804 (before the structural k = 0 steps shipped) with
 // drivers/m16-item30-goldens.cpp. The panels pin the same decisions. The
 // differenced controls, former SLICOT initializer cases and three small
-// Windows QR replays allow numeric roundoff. Coverage includes both frozen
+// Windows QR replays allow numeric roundoff. R-configured BLAS/LAPACK
+// replays use the same numerical budgets against the OpenBLAS goldens and
+// keep the discrete checks. Coverage includes both frozen
 // k = 0 shapes and the S7 coverage row's
 // gapped / mean != 0 / near-boundary-root arms, the zero-horizon arm, the
 // canonical k = 0 refusal arms, and the thirteen non-k0 controls of the
@@ -14,6 +16,7 @@
 // fail-closed witness. Panel lines are the dossier S7 dump protocol
 // (m15-item30-route_probe.cpp dump) at %.17g. The corpus inputs are read
 // from the frozen item-29 corpus; nothing here re-mints a series.
+#include "kalos/detail/lapack.hpp"
 #include "kalos/diffuse_state_space.hpp"
 #include "kalos/state_space.hpp"
 #include "native_replay_platform.hpp"
@@ -32,6 +35,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef KALOS_K0_GOLDEN_DIR
@@ -268,7 +272,7 @@ bool close_number(const std::string& expected, const std::string& actual, double
 }
 
 bool same_numeric_line(const std::string& id, const std::string& expected, const std::string& actual,
-                       double tolerance) {
+                       double tolerance, bool r_provider) {
     const auto want = split_fields(expected, ' ');
     const auto got = split_fields(actual, ' ');
     if (want.empty() || want.size() != got.size() || want[0] != got[0]) return false;
@@ -278,8 +282,14 @@ bool same_numeric_line(const std::string& id, const std::string& expected, const
     if (tag == "NUMERICS" && id == "slow-seasonal") {
         auto alternate = expected;
         const auto clipped = alternate.find(" clipped=0 ");
-        return clipped != std::string::npos &&
-               alternate.replace(clipped, std::strlen(" clipped=0 "), " clipped=1 ") == actual;
+        if (clipped != std::string::npos) {
+            return alternate.replace(clipped, std::strlen(" clipped=0 "), " clipped=1 ") == actual;
+        }
+        // The Mac OpenBLAS fixture clipped this eigenvalue. R's libraries
+        // can instead return zero for the same eigenvalue.
+        const auto clipped_once = alternate.find(" clipped=1 ");
+        return r_provider && clipped_once != std::string::npos &&
+               alternate.replace(clipped_once, std::strlen(" clipped=1 "), " clipped=0 ") == actual;
     }
     if (tag == "SUM")
         return want.size() == 3 && want[1] == got[1] && close_number(want[2], got[2], tolerance);
@@ -313,11 +323,12 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
     const auto start = find_arm_start(panel, id, 0);
     const auto expected = arm_expected(panel, start);
     const auto actual = split_payload(produced);
-    double tolerance = allow_roundoff ? 1e-9 : 0.0;
+    const bool r_provider = std::string_view(kalos::lapack::provider_name()) == "R-configured BLAS/LAPACK";
+    double tolerance = (allow_roundoff || r_provider) ? 1e-9 : 0.0;
 #ifdef _WIN32
     // UCRT64 can land on adjacent doubles in these small stationary fits.
     // Keep flags, counts and the update sequence exact.
-    if (id == "syn-stat-arma21" || id == "k0-arma21-mean" || id == "k0-nearboundary") {
+    if (!r_provider && (id == "syn-stat-arma21" || id == "k0-arma21-mean" || id == "k0-nearboundary")) {
         tolerance = 1e-12;
     }
 #endif
@@ -334,7 +345,7 @@ void check_arm(const std::vector<std::string>& panel, const std::string& id,
         if (expected[i] == actual[i]) continue;
         identical = false;
         if (first == static_cast<std::size_t>(-1) &&
-            !(tolerance > 0 && same_numeric_line(id, expected[i], actual[i], tolerance))) {
+            !(tolerance > 0 && same_numeric_line(id, expected[i], actual[i], tolerance, r_provider))) {
             first = i;
         }
     }

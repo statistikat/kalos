@@ -47,6 +47,13 @@ the step until the candidate is available and provides the required decrease.
 Rejected likelihoods retain their statuses; no finite penalty substitutes for
 an undefined, rank-deficient, zero-scale or numerically failed likelihood.
 
+When the projected search reaches objective roundoff near a boundary, it can
+use a remaining trial for a local Newton step on the central-difference
+coordinates. The step must stay within the derivative stencil widths and
+pass the same Armijo check. The curvature probes count towards the evaluation
+budget. The accepted point must pass the usual qualified-gradient test to
+report convergence.
+
 The standard inverse-BFGS update is applied only when the curvature is positive,
 exceeds the estimated derivative-error contribution and passes the declared
 relative curvature test. Nonfinite/nonpositive updates reset the matrix.
