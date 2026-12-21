@@ -4374,6 +4374,31 @@ int main() {
     run_all();
     threads("8");
     run_all();
+    // Level offsets, including extensions, must not multiply X-11 ratios.
+    {
+        kalos::X13RestoreInput r;
+        r.mode=kalos::X11DecompositionMode::pseudo_additive;
+        r.backcast=r.forecast=1;
+        r.pre.status="available";
+        r.pre.a1={19.};
+        r.pre.a6={0.,1.,0.};
+        r.pre.a7=r.pre.a9cal=r.pre.a9sa={0.,0.,0.};
+        r.pre.a8t={1.,2.,3.};
+        r.pre.a8i={0.,3.,1.};
+        r.pre.a8s={0.,1.,0.};
+        r.d10={1.,1.25,1.};
+        r.d11={8.,10.,8.};
+        r.d12={8.,8.,8.};
+        r.d13={1.,1.25,1.};
+        r.c17={1.,0.,1.};
+        const auto f=kalos::x13_restore(r);
+        assert(f.d11final[0]==15. && f.d12final[0]==10. && f.d13final[0]==1.5);
+        assert(f.d16[0]==1.4 && f.d18[0]==1.);
+        assert(f.d11b[0]==9. && f.d11a[0]==12. && f.d12a[0]==11.);
+        assert(f.e1[0]==14. && f.e2[0]==10. && f.e3[0]==1. && f.e11[0]==12.);
+        r.pre.a8t[1]=-8.;
+        invalid([&]{kalos::x13_restore(r);});
+    }
     // Fail-closed shapes.
     invalid([]{kalos::x13_preadjust(kalos::X13PreadjustInput{});});
     {
