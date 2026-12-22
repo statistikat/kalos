@@ -128,6 +128,18 @@ PseudoAdditive`, so log-additive **multiplies**.) `correct` is the pinned
 kept; probe-verified against the pinned method). The `fitToDomain` calls of
 the pinned finals are the identity under the shared-calendar contract.
 
+## Non-log pseudo-additive exception
+
+The JVM fold above multiplies level offsets, collapsing the quick and noout
+fits even when no deterministic effects are present. Kalos intentionally
+departs from that fold for non-log pseudo-additive fits. Restore trend and
+adjusted series by adding their offsets. Express irregular as adjusted
+divided by restored trend, and seasonal as one plus the seasonal deviation
+in levels (including calendar effects) divided by restored trend. Preserve
+unchanged X-11 ratios exactly. D18 remains a calendar offset in levels.
+A zero restored trend cannot define these ratios. The original JVM tables
+remain frozen and are checked separately from the corrected outputs.
+
 ## Results tables the restore consumes
 
 `X13RestoreInput` consumes `d10..d13`/`c17` **as the pinned `X11Results`

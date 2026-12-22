@@ -47,7 +47,20 @@ inline std::vector<Case> cases(const std::string& path) {
 inline void check(const Case& ref, const kalos::X13FitResult& fit, double tolerance) {
     if (fit.status != "available" || fit.log || fit.mode_effective != kalos::X11DecompositionMode::pseudo_additive)
         throw std::runtime_error("wrong X-13 transform or decomposition mode for " + ref.id);
-    const auto& f = fit.finals;
+    // The pinned JVM multiplies by zero offsets on this path. Replay
+    // its original fold separately so all 14 oracle checks stay live.
+    auto pre = fit.preadjustment;
+    pre.log = true; // interpret the captured buckets as factors
+    const auto f = kalos::x13_restore({pre, fit.d10, fit.d11, fit.d12, fit.d13, fit.c17,
+                                      fit.mode_effective});
+    const auto& restored = fit.finals;
+    if (fit.finalSA != fit.d11 || fit.finalTrend != fit.d12 || fit.finalIrregular != fit.d13 ||
+        restored.d16 != fit.d10 || restored.d11final != fit.finalSA ||
+        restored.d12final != fit.finalTrend || restored.d13final != fit.finalIrregular)
+        throw std::runtime_error(ref.id + ": neutral offsets changed pseudo-additive components");
+    for (const auto* table : {&restored.e1,&restored.e2,&restored.e3,&restored.e11})
+        if (!std::all_of(table->begin(),table->end(),[](double x){return std::isfinite(x);}))
+            throw std::runtime_error(ref.id + ": nonfinite corrected series");
     const std::pair<const char*, const std::vector<double>*> tables[] = {
         {"d10", &fit.d10}, {"d11", &fit.d11}, {"d12", &fit.d12}, {"d13", &fit.d13}, {"c17", &fit.c17},
         {"d11final", &f.d11final}, {"d12final", &f.d12final}, {"d13final", &f.d13final},
