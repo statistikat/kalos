@@ -1,6 +1,7 @@
 #include "kalos/detail/ssq_deviances.hpp"
 
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -34,8 +35,13 @@ void check(std::vector<double> qr, std::size_t rows, std::size_t cols,
     scalar(expected, rows, cols, k, beta);
     kalos::detail::pinned_apply_reflector(qr.data() + k * (rows + 1), rows,
                                           rows - k, cols - k - 1, beta);
-    // Include the reflector, inactive rows and all signs of zero.
-    assert(std::memcmp(expected.data(), qr.data(), qr.size() * sizeof(double)) == 0);
+    // Folding a constant beta into -s * beta can change the sign of a
+    // propagated NaN. Compare every other bit, including the signs of zeros.
+    for (std::size_t i = 0; i < qr.size(); ++i) {
+        const double actual = std::isnan(expected[i])
+            ? std::copysign(qr[i], expected[i]) : qr[i];
+        assert(std::memcmp(&expected[i], &actual, sizeof(double)) == 0);
+    }
 }
 
 } // namespace
