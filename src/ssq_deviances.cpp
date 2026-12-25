@@ -22,14 +22,72 @@
 #include "kalos/detail/fdlibm.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 
 namespace kalos::detail {
 
-void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t length,
-                            std::size_t columns, double beta) {
+namespace {
+
+#if (defined(__clang__) || defined(__GNUC__)) && (defined(__SSE2__) || defined(__aarch64__))
+#define KALOS_SSQ_VECTOR2
+using Double2 = double __attribute__((vector_size(16)));
+#endif
+
+// Group independent dot products. Within each one the first division and
+// every subsequent multiply and add retain the scalar reflector's order.
+template <std::size_t Width>
+void apply_columns(const double* v, double* first, std::size_t stride,
+                   std::size_t length, double beta) {
+    double sums[Width];
+    for (std::size_t j = 0; j < Width; ++j) sums[j] = first[j * stride] / beta;
+#ifdef KALOS_SSQ_VECTOR2
+    if constexpr (Width == 8) {
+        // A 2-by-8 register tile uses four independent pairs of columns.
+        // Consume two adjacent rows per load, accumulating each in order.
+        Double2 acc[4];
+        for (std::size_t j = 0; j < 4; ++j) acc[j] = Double2{sums[j * 2], sums[j * 2 + 1]};
+        std::size_t i = 1;
+        for (; i + 1 < length; i += 2) {
+            for (std::size_t j = 0; j < 4; ++j) {
+                const double* p = first + 2 * j * stride + i;
+                acc[j] += Double2{p[0], p[stride]} * v[i];
+                acc[j] += Double2{p[1], p[stride + 1]} * v[i + 1];
+            }
+        }
+        for (std::size_t j = 0; j < 4; ++j) {
+            sums[j * 2] = acc[j][0];
+            sums[j * 2 + 1] = acc[j][1];
+        }
+        if (i < length)
+            for (std::size_t j = 0; j < 8; ++j) sums[j] += first[j * stride + i] * v[i];
+    } else
+#endif
+    {
+        for (std::size_t i = 1; i < length; ++i) {
+            for (std::size_t j = 0; j < Width; ++j)
+                sums[j] += first[j * stride + i] * v[i];
+        }
+    }
+    for (std::size_t j = 0; j < Width; ++j) {
+        const double s = sums[j];
+        if (s != 0.0) { // dcmpl ifeq: a NaN sum still applies
+            double* x = first + j * stride;
+            x[0] -= s;
+            const double c = -s * beta;
+            for (std::size_t i = 1; i < length; ++i) x[i] += c * v[i];
+        }
+    }
+}
+
+// Keep the original four-column loop and scalar tail for directed rounding.
+// Clang can move the sign of -s * beta across the multiplication when the
+// loop shape changes. Upward and downward rounding can distinguish them.
+void apply_directed(double* diagonal, std::size_t stride, std::size_t length,
+                    std::size_t columns, double beta) {
     const double* v = diagonal;
     const auto update = [=](double* x, double s) {
         if (s != 0.0) { // dcmpl ifeq: a NaN s still applies
@@ -41,8 +99,6 @@ void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t le
         }
     };
 
-    // Interleave independent columns to hide the latency of each sum.
-    // Keep the pinned row order within every sum, including the scalar tail.
     std::size_t j = 0;
     for (; j + 4 <= columns; j += 4) {
         double* x0 = diagonal + (j + 1) * stride;
@@ -72,6 +128,36 @@ void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t le
         }
         update(x, s);
     }
+}
+
+void apply_grouped(double* diagonal, std::size_t stride, std::size_t length,
+                    std::size_t columns, double beta) {
+    std::size_t j = 0;
+    for (; j + 8 <= columns; j += 8)
+        apply_columns<8>(diagonal, diagonal + (j + 1) * stride, stride, length, beta);
+    if (j == columns) return;
+    // Keep the remaining sums independent, even when the last group is
+    // short. Never pad with a fictitious column or read past the response.
+    double* tail = diagonal + (j + 1) * stride;
+    switch (columns - j) {
+    case 7: apply_columns<7>(diagonal, tail, stride, length, beta); break;
+    case 6: apply_columns<6>(diagonal, tail, stride, length, beta); break;
+    case 5: apply_columns<5>(diagonal, tail, stride, length, beta); break;
+    case 4: apply_columns<4>(diagonal, tail, stride, length, beta); break;
+    case 3: apply_columns<3>(diagonal, tail, stride, length, beta); break;
+    case 2: apply_columns<2>(diagonal, tail, stride, length, beta); break;
+    case 1: apply_columns<1>(diagonal, tail, stride, length, beta); break;
+    }
+}
+
+} // namespace
+
+void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t length,
+                            std::size_t columns, double beta) {
+    if (std::fegetround() == FE_TONEAREST)
+        apply_grouped(diagonal, stride, length, columns, beta);
+    else
+        apply_directed(diagonal, stride, length, columns, beta);
 }
 
 namespace {
@@ -618,6 +704,70 @@ struct kalman {
         return std::optional<std::vector<double>>(std::move(out));
     }
 
+    // A fixed amount of stack storage covers the common monthly models.
+    static constexpr std::size_t max_grouped_dim = 16;
+
+    // Apply the same Kalman recursion to four columns. The state is indexed
+    // by lag first so consecutive elements belong to independent recursions.
+    // Preserve the two divisions, the tlast subtraction order, and the
+    // shift without a multiply/add for a zero innovation in each column.
+    void mfilter_four(const std::vector<double>* in, std::vector<double>* out) const {
+        // Common monthly models use fixed-size state panels. The generic
+        // kernel handles the remaining shapes without padding the input.
+        if (dim == 15 && phi.size() == 2) return filter_panel<15, 1>(in, out);
+        if (dim == 14 && phi.size() == 4) return filter_panel<14, 3>(in, out);
+        if (dim == 14 && phi.size() == 1) return filter_panel<14, 0>(in, out);
+        filter_panel<0, 0>(in, out);
+    }
+
+    template <std::size_t Rows, std::size_t Order>
+    void filter_panel(const std::vector<double>* in, std::vector<double>* out) const {
+        const std::size_t rows = Rows ? Rows : dim;
+        const std::size_t terms = Rows ? Order + 1 : phi.size();
+        using Row = std::array<double, 4>;
+        // The extra row holds tlast so the shift has no special final step.
+        Row state[(Rows ? Rows : max_grouped_dim) + 1]{};
+        for (std::size_t a = 0; a < 4; ++a) out[a].resize(n);
+
+        // Under round-to-nearest a lane that has not started yet stays at
+        // +0 throughout the state, and subtracting +0 preserves either sign
+        // of a leading zero. Skip the prefix common to the entire group.
+        std::size_t i = 0;
+        for (; i < n; ++i) {
+            if (in[0][i] != 0.0 || in[1][i] != 0.0 || in[2][i] != 0.0 || in[3][i] != 0.0)
+                break;
+            for (std::size_t a = 0; a < 4; ++a) out[a][i] = in[a][i];
+        }
+        std::size_t crow = std::min(i, steady_pos) * rows;
+        for (; i < n; ++i) {
+            const double si = s[i];
+            Row r, k, last{};
+            for (std::size_t a = 0; a < 4; ++a) {
+                r[a] = (in[a][i] - state[0][a]) / si;
+                out[a][i] = r[a];
+                k[a] = r[a] / si;
+            }
+            for (std::size_t j = 1; j < terms; ++j) {
+                for (std::size_t a = 0; a < 4; ++a)
+                    last[a] -= phi[j] * state[rows - j][a];
+            }
+            state[rows] = last;
+            if (r[0] != 0.0 && r[1] != 0.0 && r[2] != 0.0 && r[3] != 0.0) {
+                for (std::size_t j = 0; j < rows; ++j) {
+                    for (std::size_t a = 0; a < 4; ++a)
+                        state[j][a] = state[j + 1][a] + C[crow + j] * k[a];
+                }
+            } else {
+                for (std::size_t j = 0; j < rows; ++j) {
+                    const Row& next = state[j + 1];
+                    for (std::size_t a = 0; a < 4; ++a)
+                        state[j][a] = r[a] == 0.0 ? next[a] : next[a] + C[crow + j] * k[a];
+                }
+            }
+            if (i < steady_pos) crow += rows;
+        }
+    }
+
     // mfilter: the multi-use whitening with the pinned sticky "seen a
     // non-zero response" flag.
     std::vector<double> mfilter(const std::vector<double>& y) const {
@@ -832,27 +982,37 @@ struct hwp_n {
         return -norm;
     }
 
-    // Reflector.lapply over the trailing columns k + 1..n - 1 of the current
-    // window (rows k..m - 1), the reflector reading its own storage tail.
-    void lapply(std::size_t k, std::size_t len) {
-        pinned_apply_reflector(qr.data() + k * (m + 1), m, len, n - k - 1, beta[k]);
+    // With round-to-nearest, transform the response at index n with
+    // every reflector, including the last one.
+    void lapply(std::size_t k, std::size_t len, bool grouped) {
+        double* v = qr.data() + k * (m + 1);
+        if (grouped) {
+            apply_grouped(v, m, len, n - k, beta[k]);
+        } else if (n - k > 1) {
+            apply_directed(v, m, len, n - k - 1, beta[k]);
+        }
     }
 
-    void decompose(const std::vector<std::vector<double>>& xcols, std::size_t nfixed_) {
-        m = xcols.empty() ? 0 : xcols[0].size();
+    void decompose(const std::vector<std::vector<double>>& xcols, std::size_t nfixed_,
+        const std::vector<double>& y, bool grouped) {
+        m = y.size();
         n = xcols.size();
         nfixed = nfixed_;
-        qr.resize(m * n);
+        // Factor [X | y] in one pass. Only the first n columns take part
+        // in pivoting, norm updates and rank tests. Keep y itself intact
+        // for the original-order residual calculation after the solve.
+        qr.resize(m * (n + 1));
         for (std::size_t j = 0; j < n; ++j) {
             std::copy_n(xcols[j].begin(), m, qr.begin() + j * m);
         }
+        std::copy_n(y.begin(), m, qr.begin() + n * m);
         beta.assign(n, 0.0);
         std::size_t pos = 0;
         const std::size_t kmax_fixed = std::min(m, nfixed);
         for (std::size_t k = 0; k < kmax_fixed; ++k) {
             const double alpha = larfg(pos, m - k);
-            if (n - k - 1 > 0 && beta[k] != 0.0) { // dcmpl ifeq: NaN applies
-                lapply(k, m - k);
+            if (beta[k] != 0.0) { // dcmpl ifeq: NaN applies
+                lapply(k, m - k, grouped);
             }
             qr[pos] = alpha;
             pos += m + 1;
@@ -868,7 +1028,22 @@ struct hwp_n {
         for (std::size_t k = 0; k < kmax; ++k) {
             pivot[k] = static_cast<int>(k);
         }
-        for (std::size_t k = nfixed; k < kmax; ++k) {
+        // Interleave the initial fastNorm2 sums over the free columns,
+        // starting at the first row not handled by the fixed block.
+        std::size_t col = nfixed;
+        for (; grouped && col + 8 <= kmax; col += 8) {
+            double sums[8] = {};
+            const double* first = qr.data() + col * m;
+            for (std::size_t i = nfixed; i < m; ++i) {
+                for (std::size_t j = 0; j < 8; ++j) {
+                    const double v = first[j * m + i];
+                    sums[j] += v * v;
+                }
+            }
+            for (std::size_t j = 0; j < 8; ++j)
+                vnrm[col + j] = anrm[col + j] = std::sqrt(sums[j]);
+        }
+        for (std::size_t k = col; k < kmax; ++k) {
             // DataPointer.of(qr, nfixed * (m + 1)) advanced by m per free
             // column: the norm runs over ROWS [nfixed, m) of column k.
             const double nv =
@@ -895,8 +1070,8 @@ struct hwp_n {
                 anrm[jp] = anrm[k];
             }
             const double alpha = larfg(pos, m - k);
-            if (n - k - 1 > 0 && beta[k] != 0.0) {
-                lapply(k, m - k);
+            if (beta[k] != 0.0) {
+                lapply(k, m - k, grouped);
             }
             qr[pos] = alpha;
             std::size_t p2 = pos + m; // row k of column k + 1
@@ -923,7 +1098,7 @@ struct hwp_n {
     }
 
     // QRDecomposition.applyQt over the full reflector chain.
-    void apply_qt(std::vector<double>& x) const {
+    void apply_qt(double* x) const {
         for (std::size_t k = 0, sp = 0; k < n; ++k, sp += m + 1) {
             if (beta[k] == 0.0) { // dcmpl ifeq: a NaN beta still applies
                 continue;
@@ -959,7 +1134,7 @@ struct hwp_n {
     // in place on x; false mirrors the m_err_sing MatrixException (the
     // |x| < tol escape at tolerance 0 fires only for a NaN entry, which the
     // dcmpl comparison walks around into the zero assignment).
-    bool solve_ux(std::size_t rank_, std::vector<double>& x) const {
+    bool solve_ux(std::size_t rank_, double* x) const {
         for (std::size_t ii = rank_; ii-- > 0;) {
             const double xi = x[ii];
             const double u = qr[ii * (m + 1)];
@@ -982,8 +1157,9 @@ struct hwp_n {
 };
 
 // QRLeastSquaresSolver.leastSquares(decomposition, y, rcond) for the general
-// shape: rank, applyQt, the residual slice, solveUx and the pivot-scattered
-// b; singular mirrors the MatrixException the pinned tail throws.
+// shape. The last column holds the response. solveUx overwrites
+// its leading rank entries only, leaving the residual slice intact. A
+// singular solve mirrors the MatrixException the pinned tail throws.
 struct ls_solution_n {
     std::size_t rank = 0;
     std::vector<double> b;
@@ -991,12 +1167,17 @@ struct ls_solution_n {
     bool singular = false;
 };
 
-ls_solution_n least_squares_n(const hwp_n& decomp, const std::vector<double>& y,
-    std::vector<double>& x, double rcond, std::vector<double>* qr_residuals = nullptr) {
+ls_solution_n least_squares_n(hwp_n& decomp, const std::vector<std::vector<double>>& xcols,
+    std::size_t nfixed, const std::vector<double>& y, double rcond,
+    std::vector<double>* qr_residuals = nullptr) {
+    const bool grouped = std::fegetround() == FE_TONEAREST;
+    decomp.decompose(xcols, nfixed, y, grouped);
     ls_solution_n out;
     out.rank = decomp.rank(rcond);
-    x = y;
-    decomp.apply_qt(x);
+    double* x = decomp.qr.data() + decomp.n * decomp.m;
+    // Adding y to a short tail can complete a group of four and change
+    // the rounding of a design column. Keep the two passes in that case.
+    if (!grouped) decomp.apply_qt(x);
     if (!decomp.solve_ux(out.rank, x)) {
         out.singular = true;
         return out;
@@ -1014,21 +1195,15 @@ ls_solution_n least_squares_n(const hwp_n& decomp, const std::vector<double>& y,
     // DataBlock.ssq over the residual slice: ascending, skipping the
     // non-finite coordinates.
     if (qr_residuals)
-        qr_residuals->assign(x.begin() + static_cast<std::ptrdiff_t>(out.rank), x.end());
+        qr_residuals->assign(x + out.rank, x + decomp.m);
     double acc = 0.0;
-    for (std::size_t i = out.rank; i < x.size(); ++i) {
+    for (std::size_t i = out.rank; i < decomp.m; ++i) {
         if (std::isfinite(x[i])) {
             acc += x[i] * x[i];
         }
     }
     out.ssq_err = acc;
     return out;
-}
-
-ls_solution_n least_squares_n(const hwp_n& decomp, const std::vector<double>& y,
-    double rcond) {
-    std::vector<double> x;
-    return least_squares_n(decomp, y, x, rcond);
 }
 
 bool regression_covariance_from_qr(const hwp_n& decomp, std::size_t r,
@@ -1052,7 +1227,7 @@ bool regression_covariance_from_qr(const hwp_n& decomp, std::size_t r,
     for (std::size_t j = 0; j < r; ++j) {
         std::vector<double> x(r, 0.0);
         x[j] = 1.0;
-        if (!decomp.solve_ux(r, x)) {
+        if (!decomp.solve_ux(r, x.data())) {
             return false; // MatrixException
         }
         ucols.push_back(std::move(x));
@@ -1329,13 +1504,78 @@ std::optional<double> pinned_stationary_scalar_profile(
 
 namespace {
 
+// Two independent parameter probes share the same input but have different
+// Kalman gains, variances, AR coefficients and steady-state transitions.
+#ifdef KALOS_SSQ_VECTOR2
+void filter_probes(const kalman& a, const kalman& b, const std::vector<double>& input,
+                   std::vector<double>& left, std::vector<double>& right) {
+    Double2 state[kalman::max_grouped_dim + 1]{};
+    const std::size_t dim = a.dim;
+    left.resize(a.n);
+    right.resize(a.n);
+    std::size_t i = 0;
+    for (; i < a.n && input[i] == 0.0; ++i) left[i] = right[i] = input[i];
+    for (; i < a.n; ++i) {
+        const Double2 sigma{a.s[i], b.s[i]};
+        const Double2 error = (Double2{input[i], input[i]} - state[0]) / sigma;
+        left[i] = error[0];
+        right[i] = error[1];
+        Double2 last{};
+        for (std::size_t j = 1; j < a.phi.size(); ++j)
+            last -= Double2{a.phi[j], b.phi[j]} * state[dim - j];
+        state[dim] = last;
+        const double* ca = a.C.data() + std::min(i, a.steady_pos) * dim;
+        const double* cb = b.C.data() + std::min(i, b.steady_pos) * dim;
+        const Double2 k = error / sigma;
+        if (error[0] != 0.0 && error[1] != 0.0) {
+            for (std::size_t j = 0; j < dim; ++j)
+                state[j] = state[j + 1] + Double2{ca[j], cb[j]} * k;
+        } else {
+            // Shift a zero innovation without adding a signed zero.
+            for (std::size_t j = 0; j < dim; ++j) {
+                state[j] = state[j + 1];
+                if (error[0] != 0.0) state[j][0] += ca[j] * k[0];
+                if (error[1] != 0.0) state[j][1] += cb[j] * k[1];
+            }
+        }
+    }
+}
+#endif
+
 struct MultiDeviancesScratch {
     kalman kf;
     std::vector<double> filter_state;
     std::vector<double> w;
     std::vector<std::vector<double>> xx;
     hwp_n decomp;
-    std::vector<double> qr_rhs;
+
+    bool prepare(const std::vector<double>& y, std::size_t p, std::size_t bp,
+        std::size_t q, std::size_t bq, int period, const std::vector<std::vector<double>>& design,
+        const std::vector<double>& jvm);
+
+    bool can_group() const {
+        return kf.dim <= kalman::max_grouped_dim && std::fegetround() == FE_TONEAREST &&
+            std::all_of(kf.phi.begin(), kf.phi.end(), [](double v) { return std::isfinite(v); });
+    }
+
+    std::size_t filter_panels(const std::vector<std::vector<double>>& design) {
+        xx.resize(design.size());
+        std::size_t col = 0;
+        if (design.size() >= 4 && can_group()) {
+            for (; col + 4 <= design.size(); col += 4)
+                kf.mfilter_four(&design[col], &xx[col]);
+        }
+        return col;
+    }
+
+    void filter(const std::vector<double>& y, const std::vector<std::vector<double>>& design) {
+        kf.mfilter(y, filter_state, w);
+        for (std::size_t col = filter_panels(design); col < design.size(); ++col)
+            kf.mfilter(design[col], filter_state, xx[col]);
+    }
+
+    std::optional<PinnedMachinePoint> solve(PinnedComputerShape shape,
+        PinnedRegressionDiagnostics* diagnostics);
 
     std::optional<PinnedMachinePoint> evaluate(
         const std::vector<double>& y, std::size_t p, std::size_t bp, std::size_t q, std::size_t bq,
@@ -1351,18 +1591,26 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
         diagnostics->unscaled_covariance.clear();
         return scalar_deviances(y, p, bp, q, bq, period, {}, jvm, &diagnostics->qr_residuals);
     }
+    const default_fp_environment fp_guard;
+    if (!prepare(y, p, bp, q, bq, period, design, jvm)) return std::nullopt;
+    filter(y, design);
+    return solve(shape, diagnostics);
+}
+
+bool MultiDeviancesScratch::prepare(const std::vector<double>& y, std::size_t p, std::size_t bp,
+    std::size_t q, std::size_t bq, int period, const std::vector<std::vector<double>>& design,
+    const std::vector<double>& jvm) {
     if (jvm.size() != p + bp + q + bq || period < 2 || y.empty() || design.empty()) {
-        return std::nullopt;
+        return false;
     }
     for (const auto& col : design) {
         if (col.size() != y.size()) {
-            return std::nullopt;
+            return false;
         }
     }
-    const default_fp_environment fp_guard;
     for (const double v : jvm) {
         if (!std::isfinite(v)) {
-            return std::nullopt;
+            return false;
         }
     }
     auto split = [&](std::size_t off, std::size_t len) {
@@ -1388,22 +1636,18 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
 
     auto acf = acf_values(ar, ma, dim);
     if (!acf || acf->size() < dim) {
-        return std::nullopt; // "acgf of non stationary model"
+        return false; // "acgf of non stationary model"
     }
     acf->resize(dim);
 
     kf.multi_use = true;
     kf.prepare(ar, std::move(*acf), y.size(), dim);
-    if (kf.failed) {
-        return std::nullopt;
-    }
+    return !kf.failed;
+}
 
+std::optional<PinnedMachinePoint> MultiDeviancesScratch::solve(
+    PinnedComputerShape shape, PinnedRegressionDiagnostics* diagnostics) {
     PinnedMachinePoint pt;
-    kf.mfilter(y, filter_state, w);
-    xx.resize(design.size());
-    for (std::size_t col = 0; col < design.size(); ++col) {
-        kf.mfilter(design[col], filter_state, xx[col]);
-    }
     pt.ldet = kf.ldet;
 
     // The ssq function's default cll is DEFAULT_FULL_COMPUTER: xfixed = false,
@@ -1414,8 +1658,8 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
     // shape (item 23-F F.2, the zero-parameter FinalEstimator round) fixes
     // every whitened column and takes the rank requirement: rank below the
     // column count is the pinned "Gls failed" throw.
-    decomp.decompose(xx, shape == PinnedComputerShape::Fixed ? xx.size() : 0);
-    auto sol = least_squares_n(decomp, w, qr_rhs, kRcond,
+    const std::size_t nfixed = shape == PinnedComputerShape::Fixed ? xx.size() : 0;
+    auto sol = least_squares_n(decomp, xx, nfixed, w, kRcond,
         diagnostics ? &diagnostics->qr_residuals : nullptr);
     if (sol.singular) {
         return std::nullopt;
@@ -1443,7 +1687,7 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
         pt.ssq_err = sol.ssq_err;
     }
 
-    const double n = static_cast<double>(y.size());
+    const double n = static_cast<double>(w.size());
     pt.factor = fdlibm_exp(pt.ldet / n);
     if (!std::isfinite(pt.factor)) {
         return std::nullopt;
@@ -1476,7 +1720,9 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
 
 } // namespace
 
-struct PinnedDeviancesWorkspace::Storage : MultiDeviancesScratch {};
+struct PinnedDeviancesWorkspace::Storage : MultiDeviancesScratch {
+    std::unique_ptr<MultiDeviancesScratch> second;
+};
 
 PinnedDeviancesWorkspace::PinnedDeviancesWorkspace() = default;
 PinnedDeviancesWorkspace::~PinnedDeviancesWorkspace() = default;
@@ -1487,6 +1733,39 @@ std::optional<PinnedMachinePoint> PinnedDeviancesWorkspace::evaluate(
     PinnedComputerShape shape, PinnedRegressionDiagnostics* diagnostics) {
     if (!storage_) storage_ = std::make_unique<Storage>();
     return storage_->evaluate(y, p, bp, q, bq, period, design, jvm, shape, diagnostics);
+}
+
+std::array<std::optional<PinnedMachinePoint>, 2> PinnedDeviancesWorkspace::evaluate_pair(
+    const std::vector<double>& y, std::size_t p, std::size_t bp, std::size_t q, std::size_t bq,
+    int period, const std::vector<std::vector<double>>& design,
+    const std::vector<double>& first, const std::vector<double>& second) {
+#ifdef KALOS_SSQ_VECTOR2
+    const default_fp_environment fp_guard;
+    if (!storage_) storage_ = std::make_unique<Storage>();
+    if (!storage_->second) storage_->second = std::make_unique<MultiDeviancesScratch>();
+    auto& a = *storage_;
+    auto& b = *storage_->second;
+    const bool valid_a = a.prepare(y, p, bp, q, bq, period, design, first);
+    const bool valid_b = b.prepare(y, p, bp, q, bq, period, design, second);
+    if (valid_a && valid_b && a.can_group() && b.can_group() &&
+        a.kf.phi.size() == b.kf.phi.size()) {
+        // Full panels already use the four-column kernel. Pair the response
+        // and every remaining column across evaluations instead.
+        filter_probes(a.kf, b.kf, y, a.w, b.w);
+        const auto start = a.filter_panels(design);
+        b.filter_panels(design);
+        for (std::size_t j = start; j < design.size(); ++j)
+            filter_probes(a.kf, b.kf, design[j], a.xx[j], b.xx[j]);
+    } else {
+        if (valid_a) a.filter(y, design);
+        if (valid_b) b.filter(y, design);
+    }
+    return {valid_a ? a.solve(PinnedComputerShape::Full, nullptr) : std::nullopt,
+            valid_b ? b.solve(PinnedComputerShape::Full, nullptr) : std::nullopt};
+#else
+    return {evaluate(y, p, bp, q, bq, period, design, first),
+            evaluate(y, p, bp, q, bq, period, design, second)};
+#endif
 }
 
 std::optional<PinnedMachinePoint> pinned_deviances_evaluate_multi(
@@ -1534,8 +1813,8 @@ std::optional<std::vector<double>> pinned_ls_divide(const std::vector<double>& a
         }
     }
     hwp_n decomp;
-    decomp.decompose(xcols, k); // all columns fixed == Householder2
-    const ls_solution_n sol = least_squares_n(decomp, a, 0.0);
+    // Householder2 fixes all k columns.
+    const ls_solution_n sol = least_squares_n(decomp, xcols, k, a, 0.0);
     if (sol.singular) {
         return std::nullopt;
     }
@@ -1595,8 +1874,7 @@ std::optional<PinnedOlsFit> pinned_fast_ols_fit(const std::vector<double>& y,
         std::any_of(xcols.begin(), xcols.end(), [&](const auto& column) { return column.size() != y.size(); }))
         return std::nullopt;
     hwp_n qr;
-    qr.decompose(xcols, xcols.size());
-    auto solution = least_squares_n(qr, y, 0.0);
+    auto solution = least_squares_n(qr, xcols, xcols.size(), y, 0.0);
     if (solution.singular) return std::nullopt;
     return PinnedOlsFit{std::move(solution.b), solution.rank, solution.ssq_err};
 }
@@ -1629,8 +1907,7 @@ std::optional<PinnedOlsFit> pinned_ols_fit(const std::vector<double>& y,
         return PinnedOlsFit{{}, 0, ssq};
     }
     hwp_n decomp;
-    decomp.decompose(xcols, 0);
-    auto sol = least_squares_n(decomp, y, 1e-9);
+    auto sol = least_squares_n(decomp, xcols, 0, y, 1e-9);
     if (sol.singular) {
         return std::nullopt;
     }
@@ -1686,8 +1963,7 @@ std::optional<std::vector<double>> pinned_gls_coefficients(const std::vector<dou
         whitened.push_back(kf.mfilter(col));
     }
     hwp_n decomp;
-    decomp.decompose(whitened, whitened.size());
-    const ls_solution_n sol = least_squares_n(decomp, w, kRcond);
+    const ls_solution_n sol = least_squares_n(decomp, whitened, whitened.size(), w, kRcond);
     if (sol.singular || sol.rank != whitened.size()) {
         return std::nullopt;
     }
@@ -1737,8 +2013,7 @@ std::optional<PinnedGlsPoint> pinned_gls_point(const std::vector<double>& y,
         whitened.push_back(kf.mfilter(col));
     }
     hwp_n decomp;
-    decomp.decompose(whitened, whitened.size());
-    const ls_solution_n sol = least_squares_n(decomp, w, kRcond);
+    const ls_solution_n sol = least_squares_n(decomp, whitened, whitened.size(), w, kRcond);
     if (sol.singular || sol.rank != whitened.size()) {
         return std::nullopt;
     }

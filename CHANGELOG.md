@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Specialize monthly Kalman panels and eight-column QR products. Use SIMD
+  across pairs of independent optimizer probes on a single worker, retaining
+  separate filter states, rank decisions and the directed rounding fallback.
+
+- Transform the response during QR factorization and group independent
+  reflector products and initial column norms for least-squares fits.
+
+- Whiten regression columns in groups of four and calculate independent
+  X-13 outlier projections in groups of eight while preserving evaluation
+  order within each column.
+
+- Evaluate independent Levenberg–Marquardt probes in parallel for wide
+  complete-data regressions, preserving the order of optimizer decisions.
+
 - Return public preprocessing residual diagnostics and original-series forecast standard errors for monthly stock X-13 RSA0, RSA1 and RSA2c.
 
 - Fit stock monthly X-13 RSA2c from dated observations, including working days, leap year, Easter and outlier effects.

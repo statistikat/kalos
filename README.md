@@ -66,6 +66,39 @@ Kalos can parallelize independent series, eligible X-13 outlier positions, X-13
 ARMA candidate grids and calendar fits, and TRAMO outlier tables for long scans.
 Model-selection decisions and winner searches retain their original order.
 
+For complete-data regressions with at least 64 differenced observations and
+16 free regression columns, the pinned Levenberg–Marquardt solver can evaluate
+independent finite differences concurrently. It needs at least two free ARMA
+parameters. Each worker uses private Kalman and QR buffers. The caller checks
+parameter bounds, assembles the gradient in parameter order and chooses the
+next step. The same `KALOS_NUM_THREADS` setting controls both levels.
+
+On one worker, including inside parallel batches, eligible regression fits
+can process two adjacent finite-difference probes with SIMD. The two lanes
+whiten the shared response and remaining design columns using independent
+filter states. Each probe retains its own QR pivots, rank, coefficients and
+failure status. Full groups of four design columns use a separate panel
+kernel specialized for common monthly models with 14 or 15 states. All
+evaluations recompute their results using fit-local scratch space.
+
+Both serial and OpenMP builds can whiten four regression columns together
+when the Kalman state has at most 16 entries. Each column keeps its own
+innovation and follows the original time and lag order. Long X-13 outlier
+scans with at least eight regressors can also evaluate eight independent
+dot products together in pivot order. The scan keeps the original path
+when an interrupt callback is present. Both optimizations fall back to
+scalar arithmetic for directed rounding.
+
+The regression solver applies each Householder reflector to the response
+alongside the remaining design columns. Only the design participates in
+pivot selection and rank determination. The solver processes up to eight
+independent sums together and keeps the original row order within each
+sum. On SSE2 and AArch64 targets with GCC or Clang, a two-row by
+eight-column SIMD kernel performs the full groups of dot products. The
+original response remains available for residuals. With directed
+rounding, each reflector updates the design in the original groups of four
+and transforms the response separately.
+
 In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
 were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
 Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the

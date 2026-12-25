@@ -230,7 +230,9 @@ if(KALOS_BUILD_TESTS)
     test_seats_linear_filters
     test_special_functions
     test_ssq_fixed_seam
+    test_ssq_parallel
     test_ssq_reflector
+    test_ssq_whitening
     test_state_space
     test_tramo_arma
     test_tramo_differencing

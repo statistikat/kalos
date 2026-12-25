@@ -456,6 +456,7 @@ void check_parallel_scan() {
         return result;
     };
     const auto compare = [](const OutlierScanResult& lhs, const OutlierScanResult& rhs) {
+        assert(lhs.available == rhs.available && lhs.status == rhs.status);
         assert(lhs.rows == rhs.rows && lhs.max_type == rhs.max_type &&
                lhs.max_position == rhs.max_position && lhs.excluded_after == rhs.excluded_after);
         assert(std::memcmp(&lhs.max_t_stat, &rhs.max_t_stat, sizeof(double)) == 0);
@@ -469,13 +470,17 @@ void check_parallel_scan() {
     const auto check_modes = [&](const OutlierScanRequest& request, bool expect_parallel) {
         std::size_t serial_checks = 0, threaded_checks = 0;
         set_threads("1");
+        // A callback keeps the original unshortened scalar dot products.
         const auto serial = run(request, serial_checks);
+        compare(serial, kalos::scan_outlier_candidates(request));
         set_threads("2");
         const auto multithreaded = kalos::parallel_probe_threads(kalos::parallel_info()) > 1;
         compare(serial, run(request, threaded_checks));
+        compare(serial, kalos::scan_outlier_candidates(request));
         assert(serial_checks == 2 + request.types.size());
         if (expect_parallel && multithreaded) assert(threaded_checks > serial_checks);
         else assert(threaded_checks == serial_checks);
+        return serial;
     };
     check_modes(wide, true);
 
@@ -487,11 +492,38 @@ void check_parallel_scan() {
         std::fill_n(excluded.excluded.begin() + j * rows, rows - 80, 1);
     check_modes(excluded, false);
 
+    // Pivoted columns with signed zero prefixes. The odd, offset scan span
+    // leaves a remainder when split into mirrored worker ranges. A zero TC
+    // rate ties AO exactly, so the first factory must retain the winner.
+    wide.period = 12;
+    wide.seasonal_d = 1;
+    wide.arma[3] = {-0.33};
+    wide.transitory_rate = 0.0;
+    wide.upper_bound = rows - 3;
+    for (std::size_t n : {7, 8, 15, 16, 19}) {
+        wide.design.columns = n;
+        wide.design.values.resize(rows * n);
+        wide.design.coefficients.resize(n);
+        wide.design.fixed.resize(n);
+        for (std::size_t j = 0; j < n; ++j) {
+            for (std::size_t i = 0; i < rows; ++i) {
+                wide.design.values[j * rows + i] = i < 32 + j ? -0.0 :
+                    (j + 1) * std::cos((j + 1) * .143 * i);
+            }
+        }
+        const auto reference = check_modes(wide, true);
+        assert(reference.max_type == 0 && reference.max_position == 180);
+        set_threads("5");
+        compare(reference, kalos::scan_outlier_candidates(wide));
+    }
+
     const auto original_rounding = std::fegetround();
-    if (original_rounding != -1 && std::fesetround(FE_DOWNWARD) == 0) {
-        check_modes(wide, true);
-        assert(std::fegetround() == FE_DOWNWARD);
-        assert(std::fesetround(original_rounding) == 0);
+    for (int mode : {FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO}) {
+        if (original_rounding != -1 && std::fesetround(mode) == 0) {
+            check_modes(wide, true);
+            assert(std::fegetround() == mode);
+            assert(std::fesetround(original_rounding) == 0);
+        }
     }
     set_threads(had_value ? previous_value.c_str() : nullptr);
 }
