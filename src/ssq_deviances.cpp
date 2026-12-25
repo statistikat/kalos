@@ -26,6 +26,7 @@
 #include <cfenv>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 namespace kalos::detail {
@@ -923,6 +924,142 @@ double data_fast_norm2(const double* p, std::size_t n) {
     return std::sqrt(acc);
 }
 
+#ifdef KALOS_SSQ_VECTOR2
+// A regressor and the response may share a tile, but only design columns
+// participate in the norm estimates. Reserve a response and three zeros
+// so the final tile can round its width up to a multiple of four.
+constexpr std::size_t kMaxPackedColumns = 64;
+constexpr std::size_t kPanelExtra = 4;
+
+// Same scaled sum as pinned_data_norm2. When four entries cannot increase
+// the scale, divide and square them together, then add in original order.
+double packed_norm(const double* x, std::size_t len) {
+    double scale = 0.0, ssq = 1.0;
+    for (std::size_t i = 0; i < len; ++i) {
+        if (scale > 0.0 && i + 4 <= len) {
+            Double2 a{std::abs(x[i]), std::abs(x[i + 1])};
+            Double2 b{std::abs(x[i + 2]), std::abs(x[i + 3])};
+            const auto stable = (a <= scale) & (b <= scale);
+            if (stable[0] && stable[1]) {
+                a /= scale;
+                b /= scale;
+                a *= a;
+                b *= b;
+                ssq += a[0];
+                ssq += a[1];
+                ssq += b[0];
+                ssq += b[1];
+                i += 3;
+                continue;
+            }
+        }
+        const double a = std::abs(x[i]);
+        if (a == 0.0) continue;
+        if (scale < a) {
+            const double r = scale / a;
+            ssq = 1.0 + ssq * r * r;
+            scale = a;
+        } else {
+            const double r = a / scale;
+            ssq += r * r;
+        }
+    }
+    return scale * std::sqrt(ssq);
+}
+
+// Finish the preceding rank-one update while loading each row for the
+// current dot products. The starting column can be odd, so use memcpy
+// for unaligned vector loads and stores. Each lane is a separate column.
+template <std::size_t Width>
+void update_and_project(double* rows, std::size_t stride, std::size_t len,
+                        const double* previous, const double* factor,
+                        const double* v, double beta, double* sums) {
+    Double2 acc[Width / 2], scale[Width / 2];
+    std::memcpy(scale, factor, sizeof(scale));
+    for (std::size_t j = 0; j < Width / 2; ++j) {
+        Double2 x;
+        std::memcpy(&x, rows + 2 * j, sizeof(x));
+        x += scale[j] * previous[0];
+        std::memcpy(rows + 2 * j, &x, sizeof(x));
+        acc[j] = x / beta;
+    }
+    for (std::size_t i = 1; i < len; ++i) {
+        double* row = rows + i * stride;
+        for (std::size_t j = 0; j < Width / 2; ++j) {
+            Double2 x;
+            std::memcpy(&x, row + 2 * j, sizeof(x));
+            x += scale[j] * previous[i];
+            std::memcpy(row + 2 * j, &x, sizeof(x));
+            acc[j] += x * v[i];
+        }
+    }
+    std::memcpy(sums, acc, sizeof(acc));
+}
+
+// The current top row is needed immediately for pivot selection. Keep the
+// remaining rows one update behind until the next reflector consumes them.
+struct PackedUpdate {
+    double coefficients[kMaxPackedColumns + kPanelExtra] = {};
+    bool pending = false;
+
+    bool apply(double* rows, std::size_t stride, std::size_t len, std::size_t width,
+               std::size_t first, const double* previous, const double* v, double beta) {
+        double* factor = coefficients + first;
+        if (beta == 0.0) {
+            if (pending) {
+                for (std::size_t i = 0; i < len; ++i)
+                    for (std::size_t j = 0; j < width; ++j)
+                        rows[i * stride + j] += factor[j] * previous[i];
+            }
+            pending = false;
+            return true;
+        }
+
+        double sums[kMaxPackedColumns + kPanelExtra];
+        if (pending) {
+            std::size_t j = 0;
+            for (; width - j > 20; j += 12)
+                update_and_project<12>(rows + j, stride, len, previous, factor + j, v, beta, sums + j);
+            // The final 1 to 20 columns consume at most three padding slots.
+            double* tail = rows + j;
+            const double* c = factor + j;
+            double* out = sums + j;
+            switch ((width - j + 3) / 4) {
+            case 1: update_and_project<4>(tail, stride, len, previous, c, v, beta, out); break;
+            case 2: update_and_project<8>(tail, stride, len, previous, c, v, beta, out); break;
+            case 3: update_and_project<12>(tail, stride, len, previous, c, v, beta, out); break;
+            case 4: update_and_project<16>(tail, stride, len, previous, c, v, beta, out); break;
+            default: update_and_project<20>(tail, stride, len, previous, c, v, beta, out); break;
+            }
+        } else {
+            for (std::size_t j = 0; j < width; ++j) sums[j] = rows[j] / beta;
+            for (std::size_t i = 1; i < len; ++i)
+                for (std::size_t j = 0; j < width; ++j)
+                    sums[j] += rows[i * stride + j] * v[i];
+        }
+
+        pending = true;
+        for (std::size_t j = 0; j < width; ++j) {
+            if (!std::isfinite(sums[j])) return false;
+            if (sums[j] == 0.0) {
+                pending = false;
+                continue;
+            }
+            rows[j] -= sums[j];
+            factor[j] = -sums[j] * beta;
+        }
+        // A zero projection leaves its column untouched, even its signed
+        // zeros. Finish the active columns now to avoid a mask in every tile.
+        if (!pending) {
+            for (std::size_t i = 1; i < len; ++i)
+                for (std::size_t j = 0; j < width; ++j)
+                    if (sums[j] != 0.0) rows[i * stride + j] += factor[j] * v[i];
+        }
+        return true;
+    }
+};
+#endif
+
 // HouseholderWithPivoting over a general m x n column-major design, the
 // multi-column sibling of hwp_1col (item 23-B): the fixed-column block runs
 // Reflector.larfg plus lapply over the trailing window, the dqrdc2 branch
@@ -944,9 +1081,12 @@ struct hwp_n {
     // Reflector.larfg over (xstart, len): rewrites the storage tail into the
     // reflector and the entry into 1 + x0 / norm; hands back alpha = -norm.
     double larfg(std::size_t xstart, std::size_t len) {
+        return larfg(xstart, len, pinned_data_norm2(qr.data() + xstart, len));
+    }
+
+    double larfg(std::size_t xstart, std::size_t len, double norm) {
         double x0 = qr[xstart];
         const double s0 = kSafeMin / kEpsilon;
-        double norm = pinned_data_norm2(qr.data() + xstart, len);
         int count = 0;
         if (norm != 0.0 && std::isless(norm, s0)) { // dcmpg ifge: NaN skips
             while (true) {
@@ -993,6 +1133,110 @@ struct hwp_n {
         }
     }
 
+#ifdef KALOS_SSQ_VECTOR2
+    std::vector<double> panel;
+
+    // Pack the active columns by row and form the same initial fastNorm2
+    // sums. Only the working copy is transposed. Each selected column goes
+    // back to its normal column-major QR slot before larfg.
+    bool decompose_packed(const std::vector<std::vector<double>>& xcols,
+                          const std::vector<double>& y) {
+        const std::size_t stride = n + kPanelExtra + (n % 2);
+        if (m > panel.max_size() / stride) return false;
+        panel.resize(m * stride);
+        beta.resize(n);
+        pivot.resize(n);
+        anrm.assign(n, 0.0);
+        vnrm.resize(n);
+        std::size_t col = 0;
+        for (; col + 8 <= n; col += 8) {
+            double sums[8] = {};
+            for (std::size_t i = 0; i < m; ++i) {
+                for (std::size_t j = 0; j < 8; ++j) {
+                    const double a = xcols[col + j][i];
+                    sums[j] += a * a;
+                    panel[i * stride + col + j] = a;
+                }
+            }
+            std::copy_n(sums, 8, anrm.data() + col);
+        }
+        for (std::size_t i = 0; i < m; ++i) {
+            double* row = panel.data() + i * stride;
+            for (std::size_t j = col; j < n; ++j) {
+                const double a = xcols[j][i];
+                row[j] = a;
+                anrm[j] += a * a;
+            }
+            if (!std::isfinite(y[i])) return false;
+            row[n] = y[i];
+            std::fill_n(row + n + 1, kPanelExtra - 1, 0.0);
+        }
+        for (std::size_t j = 0; j < n; ++j) {
+            if (!std::isfinite(anrm[j])) return false;
+            vnrm[j] = anrm[j] = std::sqrt(anrm[j]);
+            pivot[j] = static_cast<int>(j);
+        }
+
+        PackedUpdate update;
+        const double safe = std::sqrt(kEpsilon);
+        for (std::size_t k = 0; k < n; ++k) {
+            std::size_t jp = k;
+            for (std::size_t j = k + 1; j < n; ++j)
+                if (vnrm[j] > vnrm[jp]) jp = j;
+
+            double* selected = qr.data() + k * m;
+            const double* previous = k ? selected - m : nullptr;
+            for (std::size_t i = 0; i < m; ++i) {
+                double* row = panel.data() + i * stride;
+                selected[i] = row[jp];
+                row[jp] = row[k];
+            }
+            if (update.pending)
+                for (std::size_t i = k; i < m; ++i)
+                    selected[i] += update.coefficients[jp] * previous[i];
+            update.coefficients[jp] = update.coefficients[k];
+            std::swap(pivot[k], pivot[jp]);
+            vnrm[jp] = vnrm[k];
+            anrm[jp] = anrm[k];
+
+            const double norm = packed_norm(selected + k, m - k);
+            const double alpha = larfg(k * (m + 1), m - k, norm);
+            if (!std::isfinite(alpha) || !std::isfinite(beta[k])) return false;
+            double* row = panel.data() + k * stride;
+            if (!update.apply(row + k + 1, stride, m - k, n - k, k + 1,
+                              k ? previous + k : nullptr, selected + k, beta[k])) return false;
+            selected[k] = alpha;
+            for (std::size_t j = k + 1; j < n; ++j) {
+                const double v = vnrm[j];
+                if (v == 0.0) continue;
+                double q = row[j] / v;
+                q = std::max(1.0 - q * q, 0.0);
+                const double s = v / anrm[j];
+                if (std::islessequal((q * s) * s, safe)) {
+                    // A norm refresh needs the corrected entries even
+                    // though the working row still holds the old values.
+                    double ssq = 0.0;
+                    for (std::size_t i = k + 1; i < m; ++i) {
+                        double value = panel[i * stride + j];
+                        if (update.pending) value += update.coefficients[j] * selected[i];
+                        ssq += value * value;
+                    }
+                    anrm[j] = vnrm[j] = std::sqrt(ssq);
+                } else {
+                    vnrm[j] = v * std::sqrt(q);
+                }
+            }
+        }
+
+        double* response = qr.data() + n * m;
+        for (std::size_t i = 0; i < m; ++i) response[i] = panel[i * stride + n];
+        if (update.pending)
+            for (std::size_t i = n; i < m; ++i)
+                response[i] += update.coefficients[n] * qr[(n - 1) * m + i];
+        return true;
+    }
+#endif
+
     void decompose(const std::vector<std::vector<double>>& xcols, std::size_t nfixed_,
         const std::vector<double>& y, bool grouped) {
         m = y.size();
@@ -1002,6 +1246,13 @@ struct hwp_n {
         // in pivoting, norm updates and rank tests. Keep y itself intact
         // for the original-order residual calculation after the solve.
         qr.resize(m * (n + 1));
+#ifdef KALOS_SSQ_VECTOR2
+        // Pack only wide, fully pivoted designs under round-to-nearest.
+        // On nonfinite inputs or intermediate overflow, restart from X and y
+        // using the original column-major implementation.
+        if (grouped && nfixed == 0 && n >= 16 && n <= kMaxPackedColumns && m >= n &&
+            decompose_packed(xcols, y)) return;
+#endif
         for (std::size_t j = 0; j < n; ++j) {
             std::copy_n(xcols[j].begin(), m, qr.begin() + j * m);
         }

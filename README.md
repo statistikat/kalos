@@ -71,7 +71,9 @@ For complete-data regressions with at least 64 differenced observations and
 independent finite differences concurrently. It needs at least two free ARMA
 parameters. Each worker uses private Kalman and QR buffers. The caller checks
 parameter bounds, assembles the gradient in parameter order and chooses the
-next step. The same `KALOS_NUM_THREADS` setting controls both levels.
+next step. Similar-sized probes use a static schedule and synchronize at
+the end of the parallel region. Batches of independent series retain
+dynamic scheduling. The same `KALOS_NUM_THREADS` setting controls both levels.
 
 On one worker, including inside parallel batches, eligible regression fits
 can process two adjacent finite-difference probes with SIMD. The two lanes
@@ -84,10 +86,11 @@ evaluations recompute their results using fit-local scratch space.
 Both serial and OpenMP builds can whiten four regression columns together
 when the Kalman state has at most 16 entries. Each column keeps its own
 innovation and follows the original time and lag order. Long X-13 outlier
-scans with at least eight regressors can also evaluate eight independent
-dot products together in pivot order. The scan keeps the original path
-when an interrupt callback is present. Both optimizations fall back to
-scalar arithmetic for directed rounding.
+scans can filter, project and score eight candidate positions together.
+Each position follows the original filter and pivot order. Excluded
+positions remain masked and the final scan chooses the winner in the
+original order. Short tails, directed rounding and scans with interrupt
+callbacks use the scalar scoring loop.
 
 The regression solver applies each Householder reflector to the response
 alongside the remaining design columns. Only the design participates in
@@ -98,6 +101,14 @@ eight-column SIMD kernel performs the full groups of dot products. The
 original response remains available for residuals. With directed
 rounding, each reflector updates the design in the original groups of four
 and transforms the response separately.
+
+On the same SIMD targets, fully pivoted designs with 16 to 64 columns
+and at least as many rows as columns use a row-major work panel under
+round-to-nearest. The top row is updated immediately for pivot selection.
+The remaining rows receive the previous reflector update as they are
+read for the next dot products. The selected pivot column and any exact
+norm refresh see the corrected entries. The triangular solve uses the
+same column-major QR layout as before. Each solve starts from its inputs.
 
 For SARIMA forecast standard errors, Kalos indexes the nonzero entries of
 the current model's transition matrix in lag order. Covariance propagation

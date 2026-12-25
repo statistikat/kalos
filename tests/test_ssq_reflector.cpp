@@ -125,6 +125,44 @@ void check_solve(std::size_t rows, std::size_t cols, bool directed = false) {
     }
 }
 
+// The first reflector maps row 1 to row 0. Both final columns then
+// require a norm refresh. The tiny independent part of the last column
+// must win the next available pivot over the exactly dependent column 18.
+void check_norm_refresh() {
+    using Column = std::vector<double>;
+    constexpr std::size_t rows = 43, cols = 20;
+    std::vector<Column> design(cols, Column(rows, -0.0));
+    Column y(rows, -0.0);
+    design[0][1] = 8.0;
+    y[1] = 10.0;
+    for (std::size_t j = 1; j < 18; ++j) {
+        design[j][1] = 1.0;
+        design[j][j + 1] = y[j + 1] = 4.0;
+    }
+    design[18][1] = design[19][1] = 2.0;
+    design[19][19] = y[19] = 0x1p-26;
+    y.back() = 0.25;
+    const auto fit = kalos::detail::pinned_ols_fit(y, design);
+    assert(fit && fit->rank == cols - 1);
+    same(fit->coefficients[0], -9.0 / 8.0);
+    for (std::size_t j = 1; j < cols; ++j)
+        same(fit->coefficients[j], j == 18 ? 0.0 : 1.0);
+    same(fit->residual_ssq, 0.0625);
+}
+
+// Squaring the first entry overflows the initial fast norm, but the
+// scaled Householder norm and the solution are both finite.
+void check_large_pivot() {
+    constexpr std::size_t cols = 16;
+    std::vector<std::vector<double>> design(cols, std::vector<double>(cols, 0.0));
+    for (std::size_t j = 0; j < cols; ++j) design[j][j] = 1.0;
+    design[0][0] = 0x1p600;
+    const auto fit = kalos::detail::pinned_ols_fit(std::vector<double>(cols, 1.0), design);
+    assert(fit && fit->rank == cols);
+    same(fit->coefficients[0], 0x1p-600);
+    for (std::size_t j = 1; j < cols; ++j) same(fit->coefficients[j], 1.0);
+}
+
 } // namespace
 
 int main() {
@@ -132,6 +170,14 @@ int main() {
         check_solve(cols, cols);
         check_solve(73, cols);
     }
+    // Exercise repeated tiles, a partial tile, and both sides of the
+    // packing limit with and without the final response tail.
+    for (std::size_t cols : {20, 21, 28, 33, 63, 64, 65}) {
+        check_solve(cols, cols);
+        check_solve(211, cols);
+    }
+    check_norm_refresh();
+    check_large_pivot();
 
     // Directed rounding can distinguish a sign change before multiplication
     // from one after it. Compare each solve with applying the same design

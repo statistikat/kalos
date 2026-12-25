@@ -554,15 +554,17 @@ Derivatives numerical_derivatives(const SsqVectorFunction& fn, const std::vector
     const auto probe_at = [&](std::size_t j) {
         return fn.ssq_evaluate(parameters_at(j));
     };
-    // Only the independent likelihoods can run concurrently. fit_batch
-    // propagates the caller's FP environment and retains errors by index.
+    // Independent perturbations have the same model and design, so give
+    // each worker a static share. The batch propagates the caller's FP
+    // environment and retains errors by index.
     // Zero steps, failed probes and the packed degenerate flags stay serial.
     const bool batch = dim > 1 && fn.parallel_probes() && !in_parallel_region();
     if (batch) {
-        auto points = fit_batch(dim, [&](std::size_t j) -> std::optional<SsqPoint> {
+        const auto evaluate = [&](std::size_t j) -> std::optional<SsqPoint> {
             if (epsilon[j] == 0.0) return std::nullopt;
             return probe_at(j);
-        });
+        };
+        auto points = fit_batch_impl<BatchSchedule::Static>(dim, evaluate);
         for (std::size_t j = 0; j < dim; ++j) {
             if (const auto* failure = std::get_if<0>(&points[j])) std::rethrow_exception(*failure);
             plus[j] = std::move(std::get<1>(points[j]));

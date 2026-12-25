@@ -492,6 +492,44 @@ void check_parallel_scan() {
         std::fill_n(excluded.excluded.begin() + j * rows, rows - 80, 1);
     check_modes(excluded, false);
 
+    // Compare every cell with the callback-forced scalar path. The first
+    // group starts inside the AR warmup, the next is completely masked,
+    // and later groups have different zero prefixes and mixed exclusions.
+    auto filtered = wide;
+    filtered.lower_bound = 0;
+    filtered.upper_bound = rows - 1;
+    filtered.arma[0] = {-0.21, 0.13};
+    filtered.arma[2] = {-0.17};
+    filtered.seasonal_d = 1;
+    filtered.transitory_rate = -0.7;
+    for (std::size_t j = 0; j < filtered.types.size(); ++j) {
+        std::fill_n(filtered.excluded.begin() + j * rows + 8, 8, 1);
+        for (std::size_t i = 16 + j; i < rows; i += 5)
+            filtered.excluded[j * rows + i] = 1;
+    }
+    check_modes(filtered, true);
+    filtered.design = {};
+    check_modes(filtered, true);
+
+    // An AO identical to a design column is excluded with zero scores.
+    // Its masked neighbour must keep NaNs, even within the same group.
+    auto collinear = wide;
+    collinear.d = 0;
+    collinear.arma = empty_blocks();
+    collinear.design.values.assign(rows, 0.0);
+    collinear.design.values[181] = 1.0;
+    collinear.excluded[182] = 1;
+    const auto found = check_modes(collinear, true);
+    assert(found.excluded_after[181] && found.t_table[181] == 0.0 &&
+           found.coefficient_table[181] == 0.0);
+    assert(std::isnan(found.t_table[182]) && std::isnan(found.coefficient_table[182]));
+
+    // All TC entries fit in double, but squaring the early candidates
+    // overflows. Replay those groups without changing any other factory.
+    auto overflow = wide;
+    overflow.transitory_rate = 4.0;
+    check_modes(overflow, true);
+
     // Pivoted columns with signed zero prefixes. The odd, offset scan span
     // leaves a remainder when split into mirrored worker ranges. A zero TC
     // rate ties AO exactly, so the first factory must retain the winner.

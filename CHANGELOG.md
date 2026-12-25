@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pack wide pivoted QR problems by row, score eight independent X-13 outlier
+  positions together and statically schedule independent optimizer probes.
+  The kernels preserve the order of each floating-point sum.
+
 - Speed up SARIMA forecast standard errors by exploiting the sparse state
   transition and the structure of the stationary covariance solve.
 

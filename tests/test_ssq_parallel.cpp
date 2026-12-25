@@ -81,15 +81,47 @@ void check_probes(bool parallel, bool fail) {
         assert(result.stop == 1 && result.parameters[1] == 0.125);
         same(result.objective, 1.25);
         same(result.e[1], -0.0);
-        assert(fn.seen == 0b1101);
     } catch (const ProbeError& error) {
         assert(fail && error.slot == 0);
     }
+    // Both failed slots and the rejected middle slot must finish before
+    // the caller consumes any error, even with fewer workers than probes.
+    assert(fn.calls == 4 && fn.seen == 0b1101);
     assert(interrupts == 3);
     assert(fn.pairs == (parallel ? 0u : 1u));
     assert(std::fegetround() == fn.rounding);
     const bool multiple = kalos::parallel_probe_threads(kalos::parallel_info()) > 1;
     assert(fn.team == (parallel && multiple));
+}
+
+void check_probe_groups() {
+    // Two workers give a full group of 16 and a final partial group.
+    // Use independent slots so no internal team size or ordering is assumed.
+    constexpr std::size_t count = 19;
+    std::atomic<unsigned> seen{0};
+    const auto caller = std::this_thread::get_id();
+    const int rounding = std::fegetround();
+    const auto probe = [&](std::size_t i) {
+        assert(i < count && std::fegetround() == rounding);
+        assert((seen.fetch_or(1u << i) & (1u << i)) == 0);
+        if (i == 0 || i == 15 || i == 18) throw ProbeError{i};
+        return i;
+    };
+    const auto interrupt = [&] { assert(std::this_thread::get_id() == caller); };
+    using namespace kalos::detail;
+    const auto results = fit_batch_impl<BatchSchedule::Static>(count, probe, interrupt);
+    assert(results.size() == count && seen == (1u << count) - 1);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (i == 0 || i == 15 || i == 18) {
+            try {
+                std::rethrow_exception(std::get<0>(results[i]));
+            } catch (const ProbeError& error) {
+                assert(error.slot == i);
+            }
+        } else {
+            assert(std::get<1>(results[i]) == i);
+        }
+    }
 }
 
 void check_skipped_probes() {
@@ -197,6 +229,9 @@ int main() {
     check_probes(true, false);
     check_probes(true, true);
     check_skipped_probes();
+    threads("2");
+    check_probes(true, true);
+    check_probe_groups();
 #ifdef FE_DOWNWARD
     const int initial = std::fegetround();
     if (initial != -1 && std::fesetround(FE_DOWNWARD) == 0) {
