@@ -14,14 +14,11 @@
 #include "mlj_engine.hpp"
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <vector>
-
-#ifdef _OPENMP
-#include <cfenv>
-#endif
 
 namespace kalos {
 
@@ -33,15 +30,44 @@ using outlier_detail::java_max;
 using outlier_detail::robust_lu_solve;
 
 constexpr double kEpsilon = 1.1102230246251565e-16; // Constants.getEpsilon().
-#ifdef _OPENMP
-// Short monthly and quarterly scans do not amortize OpenMP team setup.
-constexpr std::size_t min_parallel_positions = 128;
-#endif
+// Short scans do not amortize packing the design or OpenMP team setup.
+constexpr std::size_t min_scan_positions = 128;
+constexpr std::size_t panel_width = 8;
 
 struct ScanScratch {
     std::vector<double> candidate;
     std::vector<double> regression;
 };
+
+// Pack complete panels in QR pivot order. Each lane is one independent
+// regression dot product, accumulated in the same row order as mlj::dot.
+void pack_panels(const std::vector<double>& xl, const std::vector<int>& pivot,
+    std::size_t rows, std::vector<double>& packed) {
+    for (std::size_t k = 0; k + panel_width <= pivot.size(); k += panel_width) {
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t t = 0; t < panel_width; ++t) {
+                const auto col = static_cast<std::size_t>(pivot[k + t]);
+                packed[k * rows + i * panel_width + t] = xl[col * rows + i];
+            }
+        }
+    }
+}
+
+std::size_t project_panels(const std::vector<double>& packed,
+    const std::vector<double>& candidate, std::size_t first, std::vector<double>& v) {
+    std::size_t k = 0;
+    for (; k + panel_width <= v.size(); k += panel_width) {
+        const auto* panel = packed.data() + k * candidate.size();
+        double sums[panel_width] = {};
+        for (std::size_t i = first; i < candidate.size(); ++i) {
+            const double x = candidate[i];
+            for (std::size_t t = 0; t < panel_width; ++t)
+                sums[t] += x * panel[i * panel_width + t];
+        }
+        std::copy_n(sums, panel_width, v.begin() + k);
+    }
+    return k;
+}
 
 
 // ---- Polynomial / filter helpers ----------------------------------------------
@@ -113,13 +139,14 @@ public:
         lcholesky();
     }
 
-    void apply(std::vector<double>& a) const {
+    // Return the length of the known zero prefix, if any.
+    std::size_t apply(std::vector<double>& a) const {
         if (trivial_) {
             if (var_ != 1.0) {
                 const double s = std::sqrt(var_);
                 for (auto& v : a) v /= s;
             }
-            return;
+            return 0;
         }
         // Pinned loop (Java ints, n-1 down to p inclusive). p_ == 0 is legal
         // (a pure MA model reaches here with a trivial AR block), so the
@@ -131,7 +158,7 @@ public:
             a[i] += s;
             if (i == p_) break;
         }
-        rsolve(a);
+        return rsolve(a);
     }
 
 private:
@@ -190,7 +217,7 @@ private:
     }
 
     // rsolve: forward substitution with the banded factor (first nonzero).
-    void rsolve(std::vector<double>& x) const {
+    std::size_t rsolve(std::vector<double>& x) const {
         std::size_t f = 0;
         while (f < n_ && x[f] == 0.0) ++f;
         std::size_t k = f * mm_;
@@ -200,6 +227,7 @@ private:
             for (std::size_t t = 1; t < cnt; ++t) x[i + t] -= v * l_[k + t];
             x[i] = v;
         }
+        return f;
     }
 
     std::vector<double> ar_;
@@ -458,7 +486,8 @@ OutlierScanResult scan_outlier_candidates(
         throw std::invalid_argument("invalid differencing orders");
     }
     const std::size_t nx = request.design.columns;
-    if (request.design.values.size() != nx * rows
+    if ((rows && nx > request.design.values.max_size() / rows)
+        || request.design.values.size() != nx * rows
         || request.design.coefficients.size() != nx || request.design.fixed.size() != nx) {
         throw std::invalid_argument("inconsistent regression design");
     }
@@ -565,17 +594,30 @@ OutlierScanResult scan_outlier_candidates(
         }
         if (interrupt) interrupt();
 
+        // The scale calculation no longer needs the differenced design.
+        // Reuse its storage. A callback can change rounding between chunks,
+        // so retain the original scalar projections when one is present.
+        const auto first = request.lower_bound, last = request.upper_bound;
+        const auto width = last - first;
+        const auto finite = [](double x) { return std::isfinite(x); };
+        std::vector<double> packed;
+        if (!interrupt && nx >= panel_width && width >= min_scan_positions &&
+            std::fegetround() == FE_TONEAREST &&
+            std::all_of(xl.begin(), xl.end(), finite) &&
+            std::all_of(yl.begin(), yl.end(), finite)) {
+            packed = std::move(xdiff);
+            pack_panels(xl, pivot, m, packed);
+        }
+
         // processOutlier for each factory.
         std::vector<double> buf(2 * rows, 0.0);
         std::vector<double> xlbuf(2 * rows - w, 0.0);
         ScanScratch serial{std::vector<double>(m), std::vector<double>(nx)};
 #ifdef _OPENMP
-        const auto first = request.lower_bound, last = request.upper_bound;
-        const auto width = last - first;
         const auto work = m > parallel_work_threshold / (nx + 2)
             ? parallel_work_threshold : m * (nx + 2);
         const auto min_work_positions = (parallel_work_threshold + work - 1) / work;
-        const auto min_positions = std::max(min_parallel_positions, min_work_positions);
+        const auto min_positions = std::max(min_scan_positions, min_work_positions);
         std::fenv_t caller_environment;
         const int threads = width >= min_positions && std::fegetenv(&caller_environment) == 0
             ? parallel_info().selected_threads : 1;
@@ -602,13 +644,19 @@ OutlierScanResult scan_outlier_candidates(
                 auto& rvec = scratch.candidate;
                 auto& v = scratch.regression;
                 std::copy_n(xlbuf.data() + (rows - p), m, rvec.begin());
-                ansley.apply(rvec);
-                const double ssqr = ssq(rvec.data(), m);
-                const double num0 = dot(rvec.data(), yl.data(), m);
+                const auto zeros = ansley.apply(rvec);
+                // With finite multipliers and round-to-nearest, adding either
+                // sign of zero to a dot product's initial +0 leaves +0.
+                const auto skip = packed.empty() ? 0 : zeros;
+                const double ssqr = ssq(rvec.data() + skip, m - skip);
+                const double num0 = dot(rvec.data() + skip, yl.data() + skip, m - skip);
                 if (nx > 0) {
-                    for (std::size_t k = 0; k < nx; ++k) {
-                        v[k] = dot(rvec.data(),
-                            xl.data() + static_cast<std::size_t>(pivot[k]) * m, m);
+                    std::size_t k = 0;
+                    if (!packed.empty() && std::isfinite(ssqr))
+                        k = project_panels(packed, rvec, skip, v);
+                    for (; k < nx; ++k) {
+                        v[k] = dot(rvec.data() + skip,
+                            xl.data() + static_cast<std::size_t>(pivot[k]) * m + skip, m - skip);
                     }
                     solve_xu(u, nx, v);
                     const double den = ssqr - ssq(v.data(), nx);
@@ -644,15 +692,21 @@ OutlierScanResult scan_outlier_candidates(
                     worker_scratch.assign(threads, serial);
                     retry.resize(threads);
                 }
-                const auto chunk_size = std::max(static_cast<std::size_t>(threads),
-                    parallel_chunk_work / work);
+                // Callback-free packed scans need no interrupt checkpoints.
+                // Pair early and late ranges to balance long and short tails.
+                const bool mirror = !packed.empty();
+                const auto chunk_size = mirror ? width :
+                    std::max(static_cast<std::size_t>(threads), parallel_chunk_work / work);
                 for (auto begin = first; begin < last;) {
                     if (interrupt) interrupt();
                     const auto count = std::min(chunk_size, last - begin);
                     const int blocks = static_cast<int>(
                         std::min(static_cast<std::size_t>(threads), count));
-                    // Fixed ranges give each block its own scratch and output cells.
-                    const auto boundary = [&](int block) { return begin + count * block / blocks; };
+                    const int parts = mirror ? 2 * blocks : blocks;
+                    const auto boundary = [&](int part) {
+                        // Split before multiplying, even for full-width scans.
+                        return begin + (count / parts) * part + (count % parts) * part / parts;
+                    };
                     std::fill_n(retry.begin(), blocks, 0);
 #pragma omp parallel for schedule(static) num_threads(blocks) if(blocks > 1)
                     for (int block = 0; block < blocks; ++block) {
@@ -663,14 +717,18 @@ OutlierScanResult scan_outlier_candidates(
                         }
                         try {
                             score_range(boundary(block), boundary(block + 1), worker_scratch[block]);
+                            if (mirror) {
+                                const int other = parts - block - 1;
+                                score_range(boundary(other), boundary(other + 1), worker_scratch[block]);
+                            }
                         } catch (...) {
                             retry[block] = true;
                         }
                     }
                     if (std::any_of(retry.begin(), retry.begin() + blocks,
                                     [](std::uint8_t flag) { return flag != 0; })) {
-                        // Replay in order, including any partial result if a
-                        // scoring exception occurs in the serial path too.
+                        // Reset the whole chunk (both halves if mirrored) and
+                        // replay in position order to retain the first failure.
                         const auto offset = j * rows + begin;
                         std::fill_n(result.t_table.begin() + offset, count, 0.0);
                         std::fill_n(result.coefficient_table.begin() + offset, count, 0.0);
