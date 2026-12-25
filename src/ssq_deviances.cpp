@@ -54,10 +54,55 @@ void apply_columns(const double* v, double* first, std::size_t stride,
     }
 }
 
-} // namespace
+// Keep the original four-column loop and scalar tail for directed rounding.
+// Clang can move the sign of -s * beta across the multiplication when the
+// loop shape changes. Upward and downward rounding can distinguish them.
+void apply_directed(double* diagonal, std::size_t stride, std::size_t length,
+                    std::size_t columns, double beta) {
+    const double* v = diagonal;
+    const auto update = [=](double* x, double s) {
+        if (s != 0.0) { // dcmpl ifeq: a NaN s still applies
+            x[0] -= s;
+            const double c = -s * beta;
+            for (std::size_t t = 1; t < length; ++t) {
+                x[t] += c * v[t];
+            }
+        }
+    };
 
-void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t length,
-                            std::size_t columns, double beta) {
+    std::size_t j = 0;
+    for (; j + 4 <= columns; j += 4) {
+        double* x0 = diagonal + (j + 1) * stride;
+        double* x1 = x0 + stride;
+        double* x2 = x1 + stride;
+        double* x3 = x2 + stride;
+        double s0 = x0[0] / beta;
+        double s1 = x1[0] / beta;
+        double s2 = x2[0] / beta;
+        double s3 = x3[0] / beta;
+        for (std::size_t t = 1; t < length; ++t) {
+            s0 += x0[t] * v[t];
+            s1 += x1[t] * v[t];
+            s2 += x2[t] * v[t];
+            s3 += x3[t] * v[t];
+        }
+        update(x0, s0);
+        update(x1, s1);
+        update(x2, s2);
+        update(x3, s3);
+    }
+    for (; j < columns; ++j) {
+        double* x = diagonal + (j + 1) * stride;
+        double s = x[0] / beta;
+        for (std::size_t t = 1; t < length; ++t) {
+            s += x[t] * v[t];
+        }
+        update(x, s);
+    }
+}
+
+void apply_grouped(double* diagonal, std::size_t stride, std::size_t length,
+                    std::size_t columns, double beta) {
     std::size_t j = 0;
     for (; j + 8 <= columns; j += 8)
         apply_columns<8>(diagonal, diagonal + (j + 1) * stride, stride, length, beta);
@@ -74,6 +119,16 @@ void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t le
     case 2: apply_columns<2>(diagonal, tail, stride, length, beta); break;
     case 1: apply_columns<1>(diagonal, tail, stride, length, beta); break;
     }
+}
+
+} // namespace
+
+void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t length,
+                            std::size_t columns, double beta) {
+    if (std::fegetround() == FE_TONEAREST)
+        apply_grouped(diagonal, stride, length, columns, beta);
+    else
+        apply_directed(diagonal, stride, length, columns, beta);
 }
 
 namespace {
@@ -886,14 +941,19 @@ struct hwp_n {
         return -norm;
     }
 
-    // Columns k + 1..n include the response at index n. Even the last
-    // design reflector must transform that column to complete Q' y.
-    void lapply(std::size_t k, std::size_t len) {
-        pinned_apply_reflector(qr.data() + k * (m + 1), m, len, n - k, beta[k]);
+    // With round-to-nearest, transform the response at index n with
+    // every reflector, including the last one.
+    void lapply(std::size_t k, std::size_t len, bool grouped) {
+        double* v = qr.data() + k * (m + 1);
+        if (grouped) {
+            apply_grouped(v, m, len, n - k, beta[k]);
+        } else if (n - k > 1) {
+            apply_directed(v, m, len, n - k - 1, beta[k]);
+        }
     }
 
     void decompose(const std::vector<std::vector<double>>& xcols, std::size_t nfixed_,
-        const std::vector<double>& y) {
+        const std::vector<double>& y, bool grouped) {
         m = y.size();
         n = xcols.size();
         nfixed = nfixed_;
@@ -911,7 +971,7 @@ struct hwp_n {
         for (std::size_t k = 0; k < kmax_fixed; ++k) {
             const double alpha = larfg(pos, m - k);
             if (beta[k] != 0.0) { // dcmpl ifeq: NaN applies
-                lapply(k, m - k);
+                lapply(k, m - k, grouped);
             }
             qr[pos] = alpha;
             pos += m + 1;
@@ -930,7 +990,7 @@ struct hwp_n {
         // Interleave the initial fastNorm2 sums over the free columns,
         // starting at the first row not handled by the fixed block.
         std::size_t col = nfixed;
-        for (; col + 8 <= kmax; col += 8) {
+        for (; grouped && col + 8 <= kmax; col += 8) {
             double sums[8] = {};
             const double* first = qr.data() + col * m;
             for (std::size_t i = nfixed; i < m; ++i) {
@@ -970,7 +1030,7 @@ struct hwp_n {
             }
             const double alpha = larfg(pos, m - k);
             if (beta[k] != 0.0) {
-                lapply(k, m - k);
+                lapply(k, m - k, grouped);
             }
             qr[pos] = alpha;
             std::size_t p2 = pos + m; // row k of column k + 1
@@ -993,6 +1053,26 @@ struct hwp_n {
                 p2 += m;
             }
             pos += m + 1;
+        }
+    }
+
+    // QRDecomposition.applyQt over the full reflector chain.
+    void apply_qt(double* x) const {
+        for (std::size_t k = 0, sp = 0; k < n; ++k, sp += m + 1) {
+            if (beta[k] == 0.0) { // dcmpl ifeq: a NaN beta still applies
+                continue;
+            }
+            double s = x[k] / beta[k];
+            for (std::size_t i = k + 1, q = sp + 1; i < m; ++i, ++q) {
+                s += x[i] * qr[q];
+            }
+            if (s != 0.0) { // dcmpl ifeq: a NaN s applies
+                x[k] -= s;
+                const double c = -s * beta[k];
+                for (std::size_t i = k + 1, q = sp + 1; i < m; ++i, ++q) {
+                    x[i] += c * qr[q];
+                }
+            }
         }
     }
 
@@ -1036,7 +1116,7 @@ struct hwp_n {
 };
 
 // QRLeastSquaresSolver.leastSquares(decomposition, y, rcond) for the general
-// shape. The last column already contains applyQt(y). solveUx overwrites
+// shape. The last column holds the response. solveUx overwrites
 // its leading rank entries only, leaving the residual slice intact. A
 // singular solve mirrors the MatrixException the pinned tail throws.
 struct ls_solution_n {
@@ -1049,10 +1129,14 @@ struct ls_solution_n {
 ls_solution_n least_squares_n(hwp_n& decomp, const std::vector<std::vector<double>>& xcols,
     std::size_t nfixed, const std::vector<double>& y, double rcond,
     std::vector<double>* qr_residuals = nullptr) {
-    decomp.decompose(xcols, nfixed, y);
+    const bool grouped = std::fegetround() == FE_TONEAREST;
+    decomp.decompose(xcols, nfixed, y, grouped);
     ls_solution_n out;
     out.rank = decomp.rank(rcond);
     double* x = decomp.qr.data() + decomp.n * decomp.m;
+    // Adding y to a short tail can complete a group of four and change
+    // the rounding of a design column. Keep the two passes in that case.
+    if (!grouped) decomp.apply_qt(x);
     if (!decomp.solve_ux(out.rank, x)) {
         out.singular = true;
         return out;

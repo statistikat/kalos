@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -51,7 +52,7 @@ void same(double a, double b) {
 
 // A scalar two-pass reference for well-conditioned full-rank designs. Save
 // each reflector, then apply the chain separately to the untouched response.
-void check_solve(std::size_t rows, std::size_t cols) {
+void check_solve(std::size_t rows, std::size_t cols, bool directed = false) {
     using namespace kalos::detail;
     using Column = std::vector<double>;
     std::vector<Column> design(cols, Column(rows));
@@ -62,7 +63,7 @@ void check_solve(std::size_t rows, std::size_t cols) {
     for (std::size_t j = 0; j < cols; ++j) {
         const double scale = std::ldexp(1.0, static_cast<int>(cols - j));
         for (std::size_t i = 0; i < rows; ++i) {
-            const double perturbation = (static_cast<int>((73 * i + 19 * j) % 31) - 15) / 1024.0;
+            const double perturbation = (static_cast<int>((73 * i + 19 * j) % 31) - 15) / (directed ? 128.0 : 1024.0);
             design[j][i] = qr[j * rows + i] = scale * ((i == j ? 1.0 : 0.0) + perturbation);
         }
     }
@@ -75,7 +76,10 @@ void check_solve(std::size_t rows, std::size_t cols) {
         assert(norm > 0.0 && v[0] > 0.0);
         beta[k] = norm / (norm + v[0]);
         for (std::size_t i = 1; i < rows - k; ++i) v[i] /= norm;
-        scalar(qr, rows, cols, k, beta[k]);
+        if (!directed)
+            scalar(qr, rows, cols, k, beta[k]);
+        else
+            pinned_apply_reflector(v, rows, rows - k, cols - k - 1, beta[k]);
         diagonal[k] = -norm;
     }
     Column x = y;
@@ -95,19 +99,19 @@ void check_solve(std::size_t rows, std::size_t cols) {
     }
 
     const auto fixed = pinned_fast_ols_fit(y, design);
-    std::reverse(design.begin(), design.end());
+    if (!directed) std::reverse(design.begin(), design.end());
     const auto pivoted = pinned_ols_fit(y, design);
     assert(fixed && pivoted && fixed->rank == cols && pivoted->rank == cols);
     same(fixed->residual_ssq, ssq);
     same(pivoted->residual_ssq, ssq);
     for (std::size_t j = 0; j < cols; ++j) {
         same(fixed->coefficients[j], x[j]);
-        same(pivoted->coefficients[cols - 1 - j], x[j]);
+        same(pivoted->coefficients[directed ? j : cols - 1 - j], x[j]);
     }
 
     // With no ARMA terms the filter is the identity. Check the compact
     // residual slice when rank is smaller than the number of columns.
-    if (rows > cols) {
+    if (!directed && rows > cols) {
         design.insert(design.begin(), Column(rows, -0.0));
         PinnedRegressionDiagnostics diagnostics;
         const auto fit = pinned_deviances_evaluate_multi(y, 0, 0, 0, 0, 12, design, {},
@@ -128,6 +132,19 @@ int main() {
         check_solve(cols, cols);
         check_solve(73, cols);
     }
+
+    // Directed rounding can distinguish a sign change before multiplication
+    // from one after it. Compare each solve with applying the same design
+    // reflectors without the response, then transforming it separately.
+#if defined(FE_DOWNWARD) && defined(FE_UPWARD) && defined(FE_TOWARDZERO)
+    const int initial = std::fegetround();
+    for (int mode : {FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO}) {
+        if (initial == -1 || std::fesetround(mode) != 0) continue;
+        for (std::size_t cols = 4; cols <= 17; ++cols) check_solve(cols + 3, cols, true);
+        assert(std::fegetround() == mode);
+        std::fesetround(initial);
+    }
+#endif
 
     // A nonzero response cannot supply rank to an all-zero design.
     const std::vector<double> y{1., -2., 3., -4., 5., -6., 7., -8.};
