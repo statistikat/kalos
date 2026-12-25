@@ -74,6 +74,14 @@ parameter bounds, assembles the gradient in parameter order and chooses the
 next step. Single-threaded fits and fits inside a parallel batch use the serial
 path. The same `KALOS_NUM_THREADS` setting controls both levels.
 
+Both serial and OpenMP builds can whiten four regression columns together
+when the Kalman state has at most 16 entries. Each column keeps its own
+innovation and follows the original time and lag order. Long X-13 outlier
+scans with at least eight regressors can also evaluate eight independent
+dot products together in pivot order. The scan keeps the original path
+when an interrupt callback is present. Both optimizations fall back to
+scalar arithmetic for directed rounding.
+
 In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
 were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
 Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the

@@ -22,6 +22,8 @@
 #include "kalos/detail/fdlibm.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -616,6 +618,58 @@ struct kalman {
         }
         ldet = dterm.log_determinant();
         return std::optional<std::vector<double>>(std::move(out));
+    }
+
+    // A fixed amount of stack storage covers the common monthly models.
+    static constexpr std::size_t max_grouped_dim = 16;
+
+    // Apply the same Kalman recursion to four columns. The state is indexed
+    // by lag first so consecutive elements belong to independent recursions.
+    // Preserve the two divisions, the tlast subtraction order, and the
+    // shift without a multiply/add for a zero innovation in each column.
+    void mfilter_four(const std::vector<double>* in, std::vector<double>* out) const {
+        using Row = std::array<double, 4>;
+        // The extra row holds tlast so the shift has no special final step.
+        Row state[max_grouped_dim + 1]{};
+        for (std::size_t a = 0; a < 4; ++a) out[a].resize(n);
+
+        // Under round-to-nearest a lane that has not started yet stays at
+        // +0 throughout the state, and subtracting +0 preserves either sign
+        // of a leading zero. Skip the prefix common to the entire group.
+        std::size_t i = 0;
+        for (; i < n; ++i) {
+            if (in[0][i] != 0.0 || in[1][i] != 0.0 || in[2][i] != 0.0 || in[3][i] != 0.0)
+                break;
+            for (std::size_t a = 0; a < 4; ++a) out[a][i] = in[a][i];
+        }
+        std::size_t crow = std::min(i, steady_pos) * dim;
+        for (; i < n; ++i) {
+            const double si = s[i];
+            Row r, k, last{};
+            for (std::size_t a = 0; a < 4; ++a) {
+                r[a] = (in[a][i] - state[0][a]) / si;
+                out[a][i] = r[a];
+                k[a] = r[a] / si;
+            }
+            for (std::size_t j = 1; j < phi.size(); ++j) {
+                for (std::size_t a = 0; a < 4; ++a)
+                    last[a] -= phi[j] * state[dim - j][a];
+            }
+            state[dim] = last;
+            if (r[0] != 0.0 && r[1] != 0.0 && r[2] != 0.0 && r[3] != 0.0) {
+                for (std::size_t j = 0; j < dim; ++j) {
+                    for (std::size_t a = 0; a < 4; ++a)
+                        state[j][a] = state[j + 1][a] + C[crow + j] * k[a];
+                }
+            } else {
+                for (std::size_t j = 0; j < dim; ++j) {
+                    const Row& next = state[j + 1];
+                    for (std::size_t a = 0; a < 4; ++a)
+                        state[j][a] = r[a] == 0.0 ? next[a] : next[a] + C[crow + j] * k[a];
+                }
+            }
+            if (i < steady_pos) crow += dim;
+        }
     }
 
     // mfilter: the multi-use whitening with the pinned sticky "seen a
@@ -1401,7 +1455,14 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
     PinnedMachinePoint pt;
     kf.mfilter(y, filter_state, w);
     xx.resize(design.size());
-    for (std::size_t col = 0; col < design.size(); ++col) {
+    std::size_t col = 0;
+    if (design.size() >= 4 && dim <= kalman::max_grouped_dim &&
+        std::fegetround() == FE_TONEAREST &&
+        std::all_of(kf.phi.begin(), kf.phi.end(), [](double v) { return std::isfinite(v); })) {
+        for (; col + 4 <= design.size(); col += 4)
+            kf.mfilter_four(&design[col], &xx[col]);
+    }
+    for (; col < design.size(); ++col) {
         kf.mfilter(design[col], filter_state, xx[col]);
     }
     pt.ldet = kf.ldet;

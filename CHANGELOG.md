@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Whiten regression columns in groups of four and calculate independent
+  X-13 outlier projections in groups of eight while preserving evaluation
+  order within each column.
+
 - Evaluate independent Levenberg–Marquardt probes in parallel for wide
   complete-data regressions, preserving the order of optimizer decisions.
 
