@@ -226,6 +226,7 @@ if(KALOS_BUILD_TESTS)
     test_regression_variable_tests
     test_residual_information
     test_residual_trading_days
+    test_sarima_forecast_uncertainty
     test_seats_extract_wk
     test_seats_linear_filters
     test_special_functions
