@@ -30,49 +30,49 @@
 
 namespace kalos::detail {
 
-void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t length,
-                            std::size_t columns, double beta) {
-    const double* v = diagonal;
-    const auto update = [=](double* x, double s) {
-        if (s != 0.0) { // dcmpl ifeq: a NaN s still applies
+namespace {
+
+// Group independent dot products. Within each one the first division and
+// every subsequent multiply and add retain the scalar reflector's order.
+template <std::size_t Width>
+void apply_columns(const double* v, double* first, std::size_t stride,
+                   std::size_t length, double beta) {
+    double sums[Width];
+    for (std::size_t j = 0; j < Width; ++j) sums[j] = first[j * stride] / beta;
+    for (std::size_t i = 1; i < length; ++i) {
+        for (std::size_t j = 0; j < Width; ++j)
+            sums[j] += first[j * stride + i] * v[i];
+    }
+    for (std::size_t j = 0; j < Width; ++j) {
+        const double s = sums[j];
+        if (s != 0.0) { // dcmpl ifeq: a NaN sum still applies
+            double* x = first + j * stride;
             x[0] -= s;
             const double c = -s * beta;
-            for (std::size_t t = 1; t < length; ++t) {
-                x[t] += c * v[t];
-            }
+            for (std::size_t i = 1; i < length; ++i) x[i] += c * v[i];
         }
-    };
-
-    // Interleave independent columns to hide the latency of each sum.
-    // Keep the pinned row order within every sum, including the scalar tail.
-    std::size_t j = 0;
-    for (; j + 4 <= columns; j += 4) {
-        double* x0 = diagonal + (j + 1) * stride;
-        double* x1 = x0 + stride;
-        double* x2 = x1 + stride;
-        double* x3 = x2 + stride;
-        double s0 = x0[0] / beta;
-        double s1 = x1[0] / beta;
-        double s2 = x2[0] / beta;
-        double s3 = x3[0] / beta;
-        for (std::size_t t = 1; t < length; ++t) {
-            s0 += x0[t] * v[t];
-            s1 += x1[t] * v[t];
-            s2 += x2[t] * v[t];
-            s3 += x3[t] * v[t];
-        }
-        update(x0, s0);
-        update(x1, s1);
-        update(x2, s2);
-        update(x3, s3);
     }
-    for (; j < columns; ++j) {
-        double* x = diagonal + (j + 1) * stride;
-        double s = x[0] / beta;
-        for (std::size_t t = 1; t < length; ++t) {
-            s += x[t] * v[t];
-        }
-        update(x, s);
+}
+
+} // namespace
+
+void pinned_apply_reflector(double* diagonal, std::size_t stride, std::size_t length,
+                            std::size_t columns, double beta) {
+    std::size_t j = 0;
+    for (; j + 8 <= columns; j += 8)
+        apply_columns<8>(diagonal, diagonal + (j + 1) * stride, stride, length, beta);
+    if (j == columns) return;
+    // Keep the remaining sums independent, even when the last group is
+    // short. Never pad with a fictitious column or read past the response.
+    double* tail = diagonal + (j + 1) * stride;
+    switch (columns - j) {
+    case 7: apply_columns<7>(diagonal, tail, stride, length, beta); break;
+    case 6: apply_columns<6>(diagonal, tail, stride, length, beta); break;
+    case 5: apply_columns<5>(diagonal, tail, stride, length, beta); break;
+    case 4: apply_columns<4>(diagonal, tail, stride, length, beta); break;
+    case 3: apply_columns<3>(diagonal, tail, stride, length, beta); break;
+    case 2: apply_columns<2>(diagonal, tail, stride, length, beta); break;
+    case 1: apply_columns<1>(diagonal, tail, stride, length, beta); break;
     }
 }
 
@@ -886,26 +886,31 @@ struct hwp_n {
         return -norm;
     }
 
-    // Reflector.lapply over the trailing columns k + 1..n - 1 of the current
-    // window (rows k..m - 1), the reflector reading its own storage tail.
+    // Columns k + 1..n include the response at index n. Even the last
+    // design reflector must transform that column to complete Q' y.
     void lapply(std::size_t k, std::size_t len) {
-        pinned_apply_reflector(qr.data() + k * (m + 1), m, len, n - k - 1, beta[k]);
+        pinned_apply_reflector(qr.data() + k * (m + 1), m, len, n - k, beta[k]);
     }
 
-    void decompose(const std::vector<std::vector<double>>& xcols, std::size_t nfixed_) {
-        m = xcols.empty() ? 0 : xcols[0].size();
+    void decompose(const std::vector<std::vector<double>>& xcols, std::size_t nfixed_,
+        const std::vector<double>& y) {
+        m = y.size();
         n = xcols.size();
         nfixed = nfixed_;
-        qr.resize(m * n);
+        // Factor [X | y] in one pass. Only the first n columns take part
+        // in pivoting, norm updates and rank tests. Keep y itself intact
+        // for the original-order residual calculation after the solve.
+        qr.resize(m * (n + 1));
         for (std::size_t j = 0; j < n; ++j) {
             std::copy_n(xcols[j].begin(), m, qr.begin() + j * m);
         }
+        std::copy_n(y.begin(), m, qr.begin() + n * m);
         beta.assign(n, 0.0);
         std::size_t pos = 0;
         const std::size_t kmax_fixed = std::min(m, nfixed);
         for (std::size_t k = 0; k < kmax_fixed; ++k) {
             const double alpha = larfg(pos, m - k);
-            if (n - k - 1 > 0 && beta[k] != 0.0) { // dcmpl ifeq: NaN applies
+            if (beta[k] != 0.0) { // dcmpl ifeq: NaN applies
                 lapply(k, m - k);
             }
             qr[pos] = alpha;
@@ -922,7 +927,22 @@ struct hwp_n {
         for (std::size_t k = 0; k < kmax; ++k) {
             pivot[k] = static_cast<int>(k);
         }
-        for (std::size_t k = nfixed; k < kmax; ++k) {
+        // Interleave the initial fastNorm2 sums over the free columns,
+        // starting at the first row not handled by the fixed block.
+        std::size_t col = nfixed;
+        for (; col + 8 <= kmax; col += 8) {
+            double sums[8] = {};
+            const double* first = qr.data() + col * m;
+            for (std::size_t i = nfixed; i < m; ++i) {
+                for (std::size_t j = 0; j < 8; ++j) {
+                    const double v = first[j * m + i];
+                    sums[j] += v * v;
+                }
+            }
+            for (std::size_t j = 0; j < 8; ++j)
+                vnrm[col + j] = anrm[col + j] = std::sqrt(sums[j]);
+        }
+        for (std::size_t k = col; k < kmax; ++k) {
             // DataPointer.of(qr, nfixed * (m + 1)) advanced by m per free
             // column: the norm runs over ROWS [nfixed, m) of column k.
             const double nv =
@@ -949,7 +969,7 @@ struct hwp_n {
                 anrm[jp] = anrm[k];
             }
             const double alpha = larfg(pos, m - k);
-            if (n - k - 1 > 0 && beta[k] != 0.0) {
+            if (beta[k] != 0.0) {
                 lapply(k, m - k);
             }
             qr[pos] = alpha;
@@ -976,26 +996,6 @@ struct hwp_n {
         }
     }
 
-    // QRDecomposition.applyQt over the full reflector chain.
-    void apply_qt(std::vector<double>& x) const {
-        for (std::size_t k = 0, sp = 0; k < n; ++k, sp += m + 1) {
-            if (beta[k] == 0.0) { // dcmpl ifeq: a NaN beta still applies
-                continue;
-            }
-            double s = x[k] / beta[k];
-            for (std::size_t i = k + 1, q = sp + 1; i < m; ++i, ++q) {
-                s += x[i] * qr[q];
-            }
-            if (s != 0.0) { // dcmpl ifeq: a NaN s applies
-                x[k] -= s;
-                const double c = -s * beta[k];
-                for (std::size_t i = k + 1, q = sp + 1; i < m; ++i, ++q) {
-                    x[i] += c * qr[q];
-                }
-            }
-        }
-    }
-
     // UpperTriangularMatrix.rank: |R(j, j)| > tol counts (the lambda dcmpl
     // never counts a NaN diagonal), counted over the whole diagonal.
     std::size_t rank(double tol) const {
@@ -1013,7 +1013,7 @@ struct hwp_n {
     // in place on x; false mirrors the m_err_sing MatrixException (the
     // |x| < tol escape at tolerance 0 fires only for a NaN entry, which the
     // dcmpl comparison walks around into the zero assignment).
-    bool solve_ux(std::size_t rank_, std::vector<double>& x) const {
+    bool solve_ux(std::size_t rank_, double* x) const {
         for (std::size_t ii = rank_; ii-- > 0;) {
             const double xi = x[ii];
             const double u = qr[ii * (m + 1)];
@@ -1036,8 +1036,9 @@ struct hwp_n {
 };
 
 // QRLeastSquaresSolver.leastSquares(decomposition, y, rcond) for the general
-// shape: rank, applyQt, the residual slice, solveUx and the pivot-scattered
-// b; singular mirrors the MatrixException the pinned tail throws.
+// shape. The last column already contains applyQt(y). solveUx overwrites
+// its leading rank entries only, leaving the residual slice intact. A
+// singular solve mirrors the MatrixException the pinned tail throws.
 struct ls_solution_n {
     std::size_t rank = 0;
     std::vector<double> b;
@@ -1045,12 +1046,13 @@ struct ls_solution_n {
     bool singular = false;
 };
 
-ls_solution_n least_squares_n(const hwp_n& decomp, const std::vector<double>& y,
-    std::vector<double>& x, double rcond, std::vector<double>* qr_residuals = nullptr) {
+ls_solution_n least_squares_n(hwp_n& decomp, const std::vector<std::vector<double>>& xcols,
+    std::size_t nfixed, const std::vector<double>& y, double rcond,
+    std::vector<double>* qr_residuals = nullptr) {
+    decomp.decompose(xcols, nfixed, y);
     ls_solution_n out;
     out.rank = decomp.rank(rcond);
-    x = y;
-    decomp.apply_qt(x);
+    double* x = decomp.qr.data() + decomp.n * decomp.m;
     if (!decomp.solve_ux(out.rank, x)) {
         out.singular = true;
         return out;
@@ -1068,21 +1070,15 @@ ls_solution_n least_squares_n(const hwp_n& decomp, const std::vector<double>& y,
     // DataBlock.ssq over the residual slice: ascending, skipping the
     // non-finite coordinates.
     if (qr_residuals)
-        qr_residuals->assign(x.begin() + static_cast<std::ptrdiff_t>(out.rank), x.end());
+        qr_residuals->assign(x + out.rank, x + decomp.m);
     double acc = 0.0;
-    for (std::size_t i = out.rank; i < x.size(); ++i) {
+    for (std::size_t i = out.rank; i < decomp.m; ++i) {
         if (std::isfinite(x[i])) {
             acc += x[i] * x[i];
         }
     }
     out.ssq_err = acc;
     return out;
-}
-
-ls_solution_n least_squares_n(const hwp_n& decomp, const std::vector<double>& y,
-    double rcond) {
-    std::vector<double> x;
-    return least_squares_n(decomp, y, x, rcond);
 }
 
 bool regression_covariance_from_qr(const hwp_n& decomp, std::size_t r,
@@ -1106,7 +1102,7 @@ bool regression_covariance_from_qr(const hwp_n& decomp, std::size_t r,
     for (std::size_t j = 0; j < r; ++j) {
         std::vector<double> x(r, 0.0);
         x[j] = 1.0;
-        if (!decomp.solve_ux(r, x)) {
+        if (!decomp.solve_ux(r, x.data())) {
             return false; // MatrixException
         }
         ucols.push_back(std::move(x));
@@ -1389,7 +1385,6 @@ struct MultiDeviancesScratch {
     std::vector<double> w;
     std::vector<std::vector<double>> xx;
     hwp_n decomp;
-    std::vector<double> qr_rhs;
 
     std::optional<PinnedMachinePoint> evaluate(
         const std::vector<double>& y, std::size_t p, std::size_t bp, std::size_t q, std::size_t bq,
@@ -1475,8 +1470,8 @@ std::optional<PinnedMachinePoint> MultiDeviancesScratch::evaluate(
     // shape (item 23-F F.2, the zero-parameter FinalEstimator round) fixes
     // every whitened column and takes the rank requirement: rank below the
     // column count is the pinned "Gls failed" throw.
-    decomp.decompose(xx, shape == PinnedComputerShape::Fixed ? xx.size() : 0);
-    auto sol = least_squares_n(decomp, w, qr_rhs, kRcond,
+    const std::size_t nfixed = shape == PinnedComputerShape::Fixed ? xx.size() : 0;
+    auto sol = least_squares_n(decomp, xx, nfixed, w, kRcond,
         diagnostics ? &diagnostics->qr_residuals : nullptr);
     if (sol.singular) {
         return std::nullopt;
@@ -1595,8 +1590,8 @@ std::optional<std::vector<double>> pinned_ls_divide(const std::vector<double>& a
         }
     }
     hwp_n decomp;
-    decomp.decompose(xcols, k); // all columns fixed == Householder2
-    const ls_solution_n sol = least_squares_n(decomp, a, 0.0);
+    // Householder2 fixes all k columns.
+    const ls_solution_n sol = least_squares_n(decomp, xcols, k, a, 0.0);
     if (sol.singular) {
         return std::nullopt;
     }
@@ -1656,8 +1651,7 @@ std::optional<PinnedOlsFit> pinned_fast_ols_fit(const std::vector<double>& y,
         std::any_of(xcols.begin(), xcols.end(), [&](const auto& column) { return column.size() != y.size(); }))
         return std::nullopt;
     hwp_n qr;
-    qr.decompose(xcols, xcols.size());
-    auto solution = least_squares_n(qr, y, 0.0);
+    auto solution = least_squares_n(qr, xcols, xcols.size(), y, 0.0);
     if (solution.singular) return std::nullopt;
     return PinnedOlsFit{std::move(solution.b), solution.rank, solution.ssq_err};
 }
@@ -1690,8 +1684,7 @@ std::optional<PinnedOlsFit> pinned_ols_fit(const std::vector<double>& y,
         return PinnedOlsFit{{}, 0, ssq};
     }
     hwp_n decomp;
-    decomp.decompose(xcols, 0);
-    auto sol = least_squares_n(decomp, y, 1e-9);
+    auto sol = least_squares_n(decomp, xcols, 0, y, 1e-9);
     if (sol.singular) {
         return std::nullopt;
     }
@@ -1747,8 +1740,7 @@ std::optional<std::vector<double>> pinned_gls_coefficients(const std::vector<dou
         whitened.push_back(kf.mfilter(col));
     }
     hwp_n decomp;
-    decomp.decompose(whitened, whitened.size());
-    const ls_solution_n sol = least_squares_n(decomp, w, kRcond);
+    const ls_solution_n sol = least_squares_n(decomp, whitened, whitened.size(), w, kRcond);
     if (sol.singular || sol.rank != whitened.size()) {
         return std::nullopt;
     }
@@ -1798,8 +1790,7 @@ std::optional<PinnedGlsPoint> pinned_gls_point(const std::vector<double>& y,
         whitened.push_back(kf.mfilter(col));
     }
     hwp_n decomp;
-    decomp.decompose(whitened, whitened.size());
-    const ls_solution_n sol = least_squares_n(decomp, w, kRcond);
+    const ls_solution_n sol = least_squares_n(decomp, whitened, whitened.size(), w, kRcond);
     if (sol.singular || sol.rank != whitened.size()) {
         return std::nullopt;
     }

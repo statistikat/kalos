@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Transform the response during QR factorization and group independent
+  reflector products and initial column norms for least-squares fits.
+
 - Whiten regression columns in groups of four and calculate independent
   X-13 outlier projections in groups of eight while preserving evaluation
   order within each column.

@@ -82,6 +82,12 @@ dot products together in pivot order. The scan keeps the original path
 when an interrupt callback is present. Both optimizations fall back to
 scalar arithmetic for directed rounding.
 
+The regression solver applies each Householder reflector to the response
+alongside the remaining design columns. Only the design participates in
+pivot selection and rank determination. The solver processes up to eight
+independent sums together and keeps the original row order within each
+sum. The original response remains available for residuals.
+
 In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
 were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
 Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the
