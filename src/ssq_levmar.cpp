@@ -546,10 +546,13 @@ Derivatives numerical_derivatives(const SsqVectorFunction& fn, const std::vector
         }
         epsilon[j] = inside ? eps : 0.0;
     }
-    const auto probe_at = [&](std::size_t j) {
+    const auto parameters_at = [&](std::size_t j) {
         std::vector<double> probe = x;
         probe[seam != nullptr ? seam->free()[j] : j] += epsilon[j];
-        return fn.ssq_evaluate(probe);
+        return probe;
+    };
+    const auto probe_at = [&](std::size_t j) {
+        return fn.ssq_evaluate(parameters_at(j));
     };
     // Only the independent likelihoods can run concurrently. fit_batch
     // propagates the caller's FP environment and retains errors by index.
@@ -564,13 +567,26 @@ Derivatives numerical_derivatives(const SsqVectorFunction& fn, const std::vector
             if (const auto* failure = std::get_if<0>(&points[j])) std::rethrow_exception(*failure);
             plus[j] = std::move(std::get<1>(points[j]));
         }
+    } else {
+        // Keep the full OpenMP team when available. On a single worker,
+        // pair adjacent live probes without crossing a rejected step.
+        for (std::size_t j = 0; j < dim; ++j) {
+            if (epsilon[j] == 0.0) continue;
+            if (j + 1 < dim && epsilon[j + 1] != 0.0) {
+                auto pair = fn.ssq_evaluate_pair(parameters_at(j), parameters_at(j + 1));
+                plus[j] = std::move(pair[0]);
+                plus[j + 1] = std::move(pair[1]);
+                ++j;
+            } else {
+                plus[j] = probe_at(j);
+            }
+        }
     }
     for (std::size_t j = 0; j < dim; ++j) {
         if (epsilon[j] == 0.0) {
             out.degenerate[j] = true; // grad[j] keeps its NaN: 0/0
             continue;
         }
-        if (!batch) plus[j] = probe_at(j);
         const std::vector<double>& ep =
             plus[j] && !plus[j]->e.empty() ? plus[j]->e : ecur;
         out.de[j].resize(nE);

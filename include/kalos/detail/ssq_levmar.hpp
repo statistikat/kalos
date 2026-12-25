@@ -95,6 +95,14 @@ public:
     // Opt in only for independent native evaluations with private scratch.
     // Boundary checks, interrupts and the LM update stay on the caller.
     virtual bool parallel_probes() const { return false; }
+
+    // Only the native regression provider can share work across two
+    // points. Other providers retain their original evaluation order.
+    using ProbePair = std::array<std::optional<SsqPoint>, 2>;
+    virtual ProbePair ssq_evaluate_pair(const std::vector<double>& a,
+        const std::vector<double>& b) const {
+        return {ssq_evaluate(a), ssq_evaluate(b)};
+    }
 };
 
 // Reduced-coordinate seam for fixed ARMA coefficients (item 21-D.2

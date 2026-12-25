@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Specialize monthly Kalman panels and eight-column QR products. Use SIMD
+  across pairs of independent optimizer probes on a single worker, retaining
+  separate filter states, rank decisions and the directed rounding fallback.
+
 - Transform the response during QR factorization and group independent
   reflector products and initial column norms for least-squares fits.
 

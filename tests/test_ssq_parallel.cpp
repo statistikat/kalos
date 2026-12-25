@@ -33,12 +33,20 @@ struct Probes final : kalos::detail::SsqVectorFunction {
     mutable std::atomic<unsigned> seen{0};
     mutable std::atomic<unsigned> calls{0};
     mutable std::atomic<bool> team{false};
+    mutable unsigned pairs = 0;
     bool parallel = true;
     bool fail = false;
     const int rounding = std::fegetround();
 
     const kalos::detail::SarimaSsqDomain& domain() const override { return bounds; }
     bool parallel_probes() const override { return parallel; }
+    ProbePair ssq_evaluate_pair(const std::vector<double>& a,
+        const std::vector<double>& b) const override {
+        assert(!parallel && !kalos::in_parallel_region());
+        assert(a[0] != 0. && a[2] == 0. && b[0] == 0. && b[2] != 0.);
+        ++pairs;
+        return SsqVectorFunction::ssq_evaluate_pair(a, b);
+    }
     std::optional<kalos::detail::SsqPoint> ssq_evaluate(
         const std::vector<double>& x) const override {
         assert(std::fegetround() == rounding);
@@ -78,6 +86,7 @@ void check_probes(bool parallel, bool fail) {
         assert(fail && error.slot == 0);
     }
     assert(interrupts == 3);
+    assert(fn.pairs == (parallel ? 0u : 1u));
     assert(std::fegetround() == fn.rounding);
     const bool multiple = kalos::parallel_probe_threads(kalos::parallel_info()) > 1;
     assert(fn.team == (parallel && multiple));
@@ -90,7 +99,7 @@ void check_skipped_probes() {
     // parameter can repair it, so all three deflated steps are zero.
     const SsqFixedSeam invalid(fn.domain(), {0, 1, 0, 0}, {0., 2., 0., 0.});
     const auto result = minimize_ssq_levmar(fn, {0., 0., 0.}, 1e-7, {}, &invalid);
-    assert(fn.calls == 1 && result.evaluations == 1);
+    assert(fn.calls == 1 && result.evaluations == 1 && fn.pairs == 0);
     assert(result.stop == 5 && result.iterations == 1);
 
     const SsqFixedSeam valid(fn.domain(), {0, 1, 0, 0}, {0., 0.125, 0., 0.});

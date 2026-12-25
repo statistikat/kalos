@@ -71,8 +71,15 @@ For complete-data regressions with at least 64 differenced observations and
 independent finite differences concurrently. It needs at least two free ARMA
 parameters. Each worker uses private Kalman and QR buffers. The caller checks
 parameter bounds, assembles the gradient in parameter order and chooses the
-next step. Single-threaded fits and fits inside a parallel batch use the serial
-path. The same `KALOS_NUM_THREADS` setting controls both levels.
+next step. The same `KALOS_NUM_THREADS` setting controls both levels.
+
+On one worker, including inside parallel batches, eligible regression fits
+can process two adjacent finite-difference probes with SIMD. The two lanes
+whiten the shared response and remaining design columns using independent
+filter states. Each probe retains its own QR pivots, rank, coefficients and
+failure status. Full groups of four design columns use a separate panel
+kernel specialized for common monthly models with 14 or 15 states. All
+evaluations recompute their results using fit-local scratch space.
 
 Both serial and OpenMP builds can whiten four regression columns together
 when the Kalman state has at most 16 entries. Each column keeps its own
@@ -86,7 +93,9 @@ The regression solver applies each Householder reflector to the response
 alongside the remaining design columns. Only the design participates in
 pivot selection and rank determination. The solver processes up to eight
 independent sums together and keeps the original row order within each
-sum. The original response remains available for residuals. With directed
+sum. On SSE2 and AArch64 targets with GCC or Clang, a two-row by
+eight-column SIMD kernel performs the full groups of dot products. The
+original response remains available for residuals. With directed
 rounding, each reflector updates the design in the original groups of four
 and transforms the response separately.
 

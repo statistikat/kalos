@@ -248,6 +248,15 @@ public:
     // True when the qualified deviances machine backs this provider.
     bool machine_active() const { return machine_usable_; }
 
+    ProbePair ssq_evaluate_pair(const std::vector<double>& a,
+        const std::vector<double>& b) const override {
+        if (!machine_multi_) return SsqVectorFunction::ssq_evaluate_pair(a, b);
+        const auto& sizes = domain_.sizes();
+        auto points = evaluation_workspace().evaluate_pair(machine_y_, sizes[0], sizes[1],
+            sizes[2], sizes[3], request_.period, machine_cols_, a, b);
+        return {as_ssq(std::move(points[0])), as_ssq(std::move(points[1]))};
+    }
+
     std::optional<detail::SsqPoint> ssq_evaluate(const std::vector<double>& x) const override {
         const std::size_t p = domain_.sizes()[0], bp = domain_.sizes()[1];
         const std::size_t q = domain_.sizes()[2], bq = domain_.sizes()[3];
@@ -262,14 +271,7 @@ public:
                       machine_y_, p, bp, q, bq, request_.period, machine_cols_, x)
                 : detail::pinned_deviances_evaluate(
                       machine_y_, p, bp, q, bq, request_.period, machine_design_, x);
-            if (!point || point->e.size() != machine_y_.size() ||
-                !std::isfinite(point->ssq_e)) {
-                return std::nullopt;
-            }
-            detail::SsqPoint ssq;
-            ssq.e = std::move(point->e);
-            ssq.ssq_e = point->ssq_e;
-            return ssq;
+            return as_ssq(std::move(point));
         }
         std::array<std::vector<double>, 4> c;
         c[0].assign(x.begin(), x.begin() + static_cast<std::ptrdiff_t>(p));
@@ -374,6 +376,12 @@ public:
     }
 
 private:
+    std::optional<detail::SsqPoint> as_ssq(std::optional<detail::PinnedMachinePoint>&& point) const {
+        if (!point || point->e.size() != machine_y_.size() || !std::isfinite(point->ssq_e))
+            return std::nullopt;
+        return detail::SsqPoint{std::move(point->e), point->ssq_e};
+    }
+
     detail::PinnedDeviancesWorkspace& evaluation_workspace() const {
 #ifdef _OPENMP
         if (probe_workspaces_) {
