@@ -751,19 +751,19 @@ bool iterate_qr(LmState& s, double eps3, const Interrupt& interrupt,
             }
         }
         // Pinned rejection tail: the first failure arms mu = tau * scale,
-        // later failures scale by nu and quadruple nu (nu << 2); a
-        // non-growing nu stops.
+        // later failures scale by nu and quadruple nu. Starting at 4,
+        // the pinned long first wraps from 2^62 to zero. Stop at that
+        // same rejection without overflowing a signed C++ shift.
         if (s.mu == 0.0) {
             s.mu = kTau * s.scale;
         } else {
             s.mu *= static_cast<double>(s.nu);
         }
-        const long long quadrupled = s.nu << 2;
-        if (!(quadrupled > s.nu)) {
+        if (s.nu > std::numeric_limits<long long>::max() / 4) {
             s.stop = 5;
             return false;
         }
-        s.nu = quadrupled;
+        s.nu *= 4;
     }
     return false; // pinned 100 damping attempts exhausted
 }

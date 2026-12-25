@@ -91,6 +91,7 @@ void check_skipped_probes() {
     const SsqFixedSeam invalid(fn.domain(), {0, 1, 0, 0}, {0., 2., 0., 0.});
     const auto result = minimize_ssq_levmar(fn, {0., 0., 0.}, 1e-7, {}, &invalid);
     assert(fn.calls == 1 && result.evaluations == 1);
+    assert(result.stop == 5 && result.iterations == 1);
 
     const SsqFixedSeam valid(fn.domain(), {0, 1, 0, 0}, {0., 0.125, 0., 0.});
     struct Cancel {};
