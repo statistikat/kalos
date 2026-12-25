@@ -99,6 +99,14 @@ original response remains available for residuals. With directed
 rounding, each reflector updates the design in the original groups of four
 and transforms the response separately.
 
+For SARIMA forecast standard errors, Kalos indexes the nonzero entries of
+the current model's transition matrix in lag order. Covariance propagation
+keeps the original `(T P) T'` order and uses dense products for directed
+rounding or nonfinite inputs. Once the diffuse covariance reaches the
+existing cutoff, the filter can propagate only the finite covariance.
+The stationary covariance solve updates the remaining columns in the
+original pivot order. Each call initializes its own state from scratch.
+
 In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
 were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
 Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Speed up SARIMA forecast standard errors by exploiting the sparse state
+  transition and the structure of the stationary covariance solve.
+
 - Specialize monthly Kalman panels and eight-column QR products. Use SIMD
   across pairs of independent optimizer probes on a single worker, retaining
   separate filter states, rank decisions and the directed rounding fallback.
