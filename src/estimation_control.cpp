@@ -5,6 +5,7 @@
 #include "kalos/detail/ssq_deviances.hpp"
 #include "kalos/detail/ssq_levmar.hpp"
 #include "kalos/hannan_rissanen.hpp"
+#include "kalos/parallel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -144,8 +145,8 @@ bool pinned_solver(const SarimaEstimationRequest& request) {
 // is the Evaluation's full-length deviances, the target is ssqErr * factor,
 // and the landing value is the concentrated likelihood's logLikelihood, all
 // bit-identical to the pinned machine at the differencing-decision seams.
-// Requests the machine is not qualified for (missing observations, designs
-// that are not the meanCorrection constant, sub-period seasonality) keep the
+// Requests the machine is not qualified for (missing observations, fixed
+// regression coefficients, sub-period seasonality) keep the
 // 21-A GLS provider, which inverts
 // ll = -0.5 * (n * LOGTWOPI + n * (1 + log(ssq/n)) + ldet),
 // the pinned ConcentratedLikelihoodWithMissing constructor formula, at the
@@ -229,9 +230,20 @@ public:
         machine_cols_ = std::move(cols);
         machine_multi_ = true;
         machine_usable_ = true;
+#ifdef _OPENMP
+        // Only wide, complete-data regressions amortize a team per Jacobian.
+        // fit_batch uses at most one thread per free coordinate. The extra
+        // workspaces allocate their QR and filter buffers on first use.
+        if (machine_cols_.size() >= 16 && machine_y_.size() >= 64 && domain_.dim() > 1 &&
+            parallel_info().selected_threads > 1) {
+            probe_workspaces_ =
+                std::make_unique<detail::PinnedDeviancesWorkspace[]>(domain_.dim() - 1);
+        }
+#endif
     }
 
     const detail::SarimaSsqDomain& domain() const override { return domain_; }
+    bool parallel_probes() const override { return probe_workspaces_ != nullptr; }
 
     // True when the qualified deviances machine backs this provider.
     bool machine_active() const { return machine_usable_; }
@@ -246,7 +258,7 @@ public:
             // pinned Evaluation constructor throwing, which the pinned
             // iterateQR catch feeds to the damping tail.
             auto point = machine_multi_
-                ? machine_workspace_.evaluate(
+                ? evaluation_workspace().evaluate(
                       machine_y_, p, bp, q, bq, request_.period, machine_cols_, x)
                 : detail::pinned_deviances_evaluate(
                       machine_y_, p, bp, q, bq, request_.period, machine_design_, x);
@@ -362,6 +374,16 @@ public:
     }
 
 private:
+    detail::PinnedDeviancesWorkspace& evaluation_workspace() const {
+#ifdef _OPENMP
+        if (probe_workspaces_) {
+            const int worker = omp_get_thread_num();
+            if (worker > 0) return probe_workspaces_[worker - 1];
+        }
+#endif
+        return machine_workspace_;
+    }
+
     // jdplus.api.math.Constants.LOGTWOPI.
     static constexpr double kLogTwoPi = 1.8378770664093453;
 
@@ -370,15 +392,15 @@ private:
     detail::SarimaSsqDomain domain_;
     // Pinned deviances machine setup (21-D.2): the unit-root-filtered
     // response, the machine design (empty or the constant column) and the
-    // usability flag; the GLS path stays for everything the machine does not
-    // qualify for (missing observations, multi-column or non-constant
-    // designs, sub-period seasonality).
+    // usability flag. For the multi-column machine, each evaluation uses
+    // the same read-only columns and its own filter and QR scratch.
     bool machine_usable_ = false;
     bool machine_multi_ = false;
     std::vector<double> machine_y_;
     std::vector<double> machine_design_;
     std::vector<std::vector<double>> machine_cols_;
     mutable detail::PinnedDeviancesWorkspace machine_workspace_;
+    std::unique_ptr<detail::PinnedDeviancesWorkspace[]> probe_workspaces_;
 };
 
 const char* pinned_lm_status(int stop) {

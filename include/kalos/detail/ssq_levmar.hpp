@@ -92,6 +92,9 @@ public:
     virtual ~SsqVectorFunction() = default;
     virtual std::optional<SsqPoint> ssq_evaluate(const std::vector<double>& x) const = 0;
     virtual const SarimaSsqDomain& domain() const = 0;
+    // Opt in only for independent native evaluations with private scratch.
+    // Boundary checks, interrupts and the LM update stay on the caller.
+    virtual bool parallel_probes() const { return false; }
 };
 
 // Reduced-coordinate seam for fixed ARMA coefficients (item 21-D.2

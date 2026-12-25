@@ -66,6 +66,14 @@ Kalos can parallelize independent series, eligible X-13 outlier positions, X-13
 ARMA candidate grids and calendar fits, and TRAMO outlier tables for long scans.
 Model-selection decisions and winner searches retain their original order.
 
+For complete-data regressions with at least 64 differenced observations and
+16 free regression columns, the pinned Levenberg–Marquardt solver can evaluate
+independent finite differences concurrently. It needs at least two free ARMA
+parameters. Each worker uses private Kalman and QR buffers. The caller checks
+parameter bounds, assembles the gradient in parameter order and chooses the
+next step. Single-threaded fits and fits inside a parallel batch use the serial
+path. The same `KALOS_NUM_THREADS` setting controls both levels.
+
 In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
 were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
 Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the
