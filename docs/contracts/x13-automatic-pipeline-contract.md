@@ -815,6 +815,13 @@ lapack_shim}.cpp + tools/ci-shim-invariance.sh (plain / ledger-all@100 /
 lapack1@100 battery; ledger cells are strict post-flip, lapack1 divergences
 reported for honest provider-headroom tracking).
 
+CTest runs `verify_hostlineage` against all 59 edge vectors and nine grid
+digests. The grid generator explicitly draws the exponent before the
+mantissa to reproduce the pinned sequence across C++ compilers. Only
+the default quiet NaN generated from non-NaN arguments uses the original
+x86 sign in the comparison. Propagated NaNs, payloads, signed zeros and
+finite results retain their exact bit patterns.
+
 Provider headroom (lapack1@100 = 1 ulp on EVERY distinct LAPACK/BLAS
 top-level output; far beyond any real provider delta, kept as the strict
 worst case): four suites react, all in families already documented —

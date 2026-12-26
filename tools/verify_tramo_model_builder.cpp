@@ -10,10 +10,9 @@
 // must equal builder-facts.csv line for line (decision fields exact,
 // %.17g doubles bit-exact - the unit is pure bookkeeping plus the pinned
 // (a + b) / 2.0 average, so the whole unit is bit-tier), and the
-// ProcessingLog warnings must equal builder-events.csv. The two non-monthly
-// record rows (cases.csv freq != 12) are EXPECTED REFUSALS: the request
-// echo still has to match, but kalos::build_tramo_model must throw
-// (register D11, monthly-first envelope).
+// ProcessingLog warnings must equal builder-events.csv. The quarterly
+// case has no calendar regressors and replays all facts and events.
+// The annual case must echo the request and then throw.
 #include <kalos/tramo_model_builder.hpp>
 
 #include "../tests/tramo_model_builder_replay.h"
@@ -97,7 +96,7 @@ int main(int argc, char** argv) {
             auto f = tmbreplay::csv_fields(rows[i]);
             CorpusCase c;
             c.id = f[0];
-            c.reject = f[2] != "12";  // freq column
+            c.reject = f[2] != "12" && f[2] != "4";  // freq column
             cases[c.id] = c;
             order.push_back(c.id);
         }
@@ -160,10 +159,10 @@ int main(int argc, char** argv) {
         if (c.reject) {
             try {
                 kalos::build_tramo_model(parsed.req);
-                fail(id + ": expected refusal (non-monthly record case)");
+                fail(id + ": expected refusal for unsupported frequency");
             } catch (const std::invalid_argument&) {
+                std::cout << "case " << id << " refused as recorded" << std::endl;
             }
-            std::cout << "case " << id << " refused as recorded" << std::endl;
             continue;
         }
         try {
