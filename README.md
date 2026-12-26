@@ -118,7 +118,7 @@ existing cutoff, the filter can propagate only the finite covariance.
 The stationary covariance solve updates the remaining columns in the
 original pivot order. Each call initializes its own state from scratch.
 
-In isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
+In earlier isolated four-thread trials against Kalos `29127cc`, X-13 calendar fits
 were 5.6% faster and X-13 ARMA fits were 1.2% faster across their respective
 Eurostat samples. TRAMO fits in the outlier sample were 1.1% faster. In the
 combined build at two threads, the X-13 calendar sample was 4.8% faster and
@@ -129,56 +129,56 @@ and 6 threads. [Full source audit, benchmark cases, and qualification](https://g
 
 ## Eurostat benchmark by preset
 
-Median milliseconds per single-series fit on macOS arm64 with R 4.5.2.
-Each preset uses two monthly Eurostat series.
+Each table reports median elapsed time in milliseconds (ms) for a single
+Persephone3 fit, including object construction. The December 26, 2026 run
+used macOS arm64 and R 4.5.2. Each preset uses two monthly Eurostat series.
 
 - **AT industry** is Austrian unadjusted industrial production (`sts_inpr_m`), January 2005–December 2025, 252 observations.
 - **HR aviation** is Croatian air passenger counts (`avia_paoc`), January 2008–August 2026, 224 observations.
 
-Each timing includes Persephone3 construction and fit. Each case and configuration
-received one warm-up and five timed calls in randomized order, with one fit running
-at a time. Native columns show the production Kalos build at the indicated OpenMP
-thread counts, with OpenBLAS 0.3.34 verified at one thread. Java uses JDemetra+ 3.9.0
-through the Persephone3 R interface. The native and Java wrappers use revisions
-`1290ca0` and `8d565e5`, respectively. The JVM stays warm across calls.
-These are single-fit latencies. The independent-series batch API has a separate
-throughput benchmark.
+The Kalos columns use core `34405b7` through rkalos `dcd743b` and
+Persephone3 `a3faf6b`. Thread counts refer to Kalos OpenMP workers.
+OpenBLAS 0.3.34 used one thread throughout. The Java column uses
+JDemetra+ 3.9.0 through Persephone3 `6a8cd78` with a warm JVM.
 
-All 26 cases completed on both backends. Native outputs matched the one-thread
-reference byte for byte at every thread count. The Java column compares timing.
+Each configuration ran one warm-up and five timed fits per case, one fit
+at a time, with randomized case order. All 26 cases completed on both
+backends. At every thread count, native results and warnings matched the
+single-thread Kalos `d64423d` baseline byte for byte after excluding the
+recorded core revision. Java timings are a separate comparison.
 
 ### X-13
 
-| Preset | Eurostat series | Native 1 thread | Native 2 threads | Native 4 threads | Native 6 threads | Java |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| RSA0 | AT industry | 5.9 | 6.1 | 6.3 | 6.0 | 43.8 |
-| RSA0 | HR aviation | 5.4 | 5.4 | 5.2 | 5.3 | 37.7 |
-| RSA1 | AT industry | 16.8 | 16.0 | 15.0 | 14.8 | 54.7 |
-| RSA1 | HR aviation | 161.9 | 142.8 | 132.1 | 135.4 | 236.7 |
-| RSA2c | AT industry | 26.5 | 22.3 | 19.7 | 20.5 | 73.3 |
-| RSA2c | HR aviation | 79.7 | 65.3 | 57.6 | 59.8 | 137.0 |
-| RSA3 | AT industry | 129.2 | 119.7 | 111.8 | 111.1 | 133.1 |
-| RSA3 | HR aviation | 602.8 | 548.2 | 519.0 | 529.4 | 783.9 |
-| RSA4 | AT industry | 94.8 | 79.7 | 71.3 | 73.0 | 118.2 |
-| RSA4 | HR aviation | 693.9 | 611.9 | 573.7 | 584.0 | 822.3 |
-| RSA5c | AT industry | 125.5 | 104.9 | 94.4 | 97.8 | 153.7 |
-| RSA5c | HR aviation | 1,197.7 | 1,084.1 | 1,043.0 | 1,052.2 | 1,396.9 |
+| Preset | Eurostat series | Kalos 1 thread (ms) | Kalos 2 threads (ms) | Kalos 4 threads (ms) | Kalos 5 threads (ms) | Kalos 6 threads (ms) | Java (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RSA0 | AT industry | 5.2 | 5.2 | 5.2 | 5.2 | 5.2 | 39.6 |
+| RSA0 | HR aviation | 4.6 | 4.7 | 4.6 | 4.7 | 4.7 | 36.4 |
+| RSA1 | AT industry | 12.8 | 11.9 | 11.7 | 12.8 | 12.0 | 55.4 |
+| RSA1 | HR aviation | 67.9 | 62.2 | 59.1 | 62.8 | 60.1 | 233.6 |
+| RSA2c | AT industry | 15.7 | 14.1 | 13.6 | 14.0 | 14.2 | 71.3 |
+| RSA2c | HR aviation | 34.9 | 30.7 | 29.2 | 30.8 | 30.7 | 134.3 |
+| RSA3 | AT industry | 87.7 | 79.1 | 77.4 | 77.8 | 76.1 | 127.5 |
+| RSA3 | HR aviation | 283.8 | 245.1 | 228.5 | 232.0 | 233.0 | 769.8 |
+| RSA4 | AT industry | 55.6 | 46.9 | 43.4 | 44.7 | 45.0 | 114.9 |
+| RSA4 | HR aviation | 310.4 | 257.1 | 235.9 | 241.3 | 240.6 | 818.6 |
+| RSA5c | AT industry | 69.1 | 58.0 | 54.8 | 56.3 | 56.5 | 150.5 |
+| RSA5c | HR aviation | 490.3 | 368.1 | 315.7 | 318.5 | 318.3 | 1,395.3 |
 
 ### TRAMO–SEATS
 
-| Preset | Eurostat series | Native 1 thread | Native 2 threads | Native 4 threads | Native 6 threads | Java |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| RSA0 | AT industry | 6.9 | 6.7 | 6.9 | 7.0 | 36.3 |
-| RSA0 | HR aviation | 9.3 | 9.3 | 9.3 | 9.1 | 41.9 |
-| RSA1 | AT industry | 9.6 | 9.8 | 9.8 | 9.9 | 43.3 |
-| RSA1 | HR aviation | 10.9 | 10.9 | 11.0 | 11.2 | 45.0 |
-| RSA2 | AT industry | 11.3 | 10.9 | 11.1 | 10.9 | 53.8 |
-| RSA2 | HR aviation | 11.4 | 11.2 | 11.3 | 11.4 | 53.6 |
-| RSA3 | AT industry | 28.3 | 28.6 | 28.2 | 28.1 | 70.4 |
-| RSA3 | HR aviation | 16.4 | 16.6 | 16.4 | 16.8 | 52.3 |
-| RSA4 | AT industry | 23.7 | 23.9 | 23.5 | 23.8 | 64.2 |
-| RSA4 | HR aviation | 29.6 | 29.6 | 30.0 | 29.9 | 71.5 |
-| RSA5 | AT industry | 34.0 | 34.0 | 34.2 | 34.3 | 77.4 |
-| RSA5 | HR aviation | 60.5 | 60.9 | 61.1 | 61.0 | 106.4 |
-| RSAfull | AT industry | 28.9 | 28.4 | 28.9 | 29.0 | 69.8 |
-| RSAfull | HR aviation | 52.3 | 52.9 | 52.6 | 52.7 | 104.6 |
+| Preset | Eurostat series | Kalos 1 thread (ms) | Kalos 2 threads (ms) | Kalos 4 threads (ms) | Kalos 5 threads (ms) | Kalos 6 threads (ms) | Java (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RSA0 | AT industry | 7.0 | 6.8 | 6.7 | 7.0 | 6.7 | 37.1 |
+| RSA0 | HR aviation | 8.2 | 8.1 | 8.1 | 8.2 | 8.2 | 37.6 |
+| RSA1 | AT industry | 9.5 | 9.2 | 9.6 | 9.3 | 9.3 | 41.0 |
+| RSA1 | HR aviation | 9.7 | 9.7 | 9.7 | 9.7 | 9.7 | 43.0 |
+| RSA2 | AT industry | 10.4 | 10.3 | 10.4 | 10.4 | 10.2 | 51.3 |
+| RSA2 | HR aviation | 10.4 | 10.4 | 10.4 | 10.7 | 10.4 | 48.1 |
+| RSA3 | AT industry | 24.4 | 22.4 | 22.5 | 22.9 | 22.4 | 68.5 |
+| RSA3 | HR aviation | 15.9 | 15.4 | 15.4 | 15.7 | 15.6 | 49.8 |
+| RSA4 | AT industry | 20.5 | 19.5 | 19.9 | 19.7 | 19.7 | 64.3 |
+| RSA4 | HR aviation | 24.4 | 24.6 | 24.8 | 25.0 | 24.8 | 68.0 |
+| RSA5 | AT industry | 25.3 | 25.0 | 25.1 | 25.0 | 25.1 | 75.3 |
+| RSA5 | HR aviation | 36.1 | 32.3 | 30.5 | 30.2 | 30.4 | 106.7 |
+| RSAfull | AT industry | 22.8 | 22.4 | 22.7 | 22.3 | 22.5 | 70.3 |
+| RSAfull | HR aviation | 36.4 | 35.2 | 35.1 | 35.1 | 35.0 | 99.9 |
