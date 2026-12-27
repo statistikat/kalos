@@ -286,8 +286,8 @@ refine/AMI residual (corpus README), not on the battery.
 
 ## Scope envelope and fail-closed matrix
 
-Delivered: frequency 12 only; arbitrary integer X-11 backcast/forecast
-horizons (21-H.4 — month counts, negative meaning |h| annual frequencies;
+Delivered: monthly and quarterly data (frequency 12 or 4), arbitrary integer X-11 backcast/forecast
+horizons (21-H.4 — period counts, negative meaning |h| annual frequencies;
 the nonzero route is specified under "Horizon extension" below); the four
 decomposition
 modes through the pinned forcing; a complete, finite input (missing-value
@@ -304,7 +304,7 @@ promoted — decisions 1-9 stay open per the roadmap ledger).
 
 | request | status |
 |---|---|
-| frequency != 12 | `unsupported:x13 automatic fit monthly series only` |
+| frequency outside {4, 12} | `unsupported:x13 automatic fit monthly or quarterly series only` |
 | missing/non-finite observations | `unsupported:x13 automatic fit requires a complete finite series` |
 | sigma policy unset | `unsupported:x13 fit requires an explicit sigma policy` (shared) |
 | calendar/user detection requested | `unsupported:x13 automatic fit defers calendar/easter/TD/user detection (21-I)` (string kept verbatim from stage 1; the gate itself covers only the calendar/user flags) |

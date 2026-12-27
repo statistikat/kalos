@@ -552,13 +552,13 @@ void check_available_shape(const kalos::X13AutomaticFitResult& r,
 // several violations and demanding the first gate's answer.
 
 void t01_status_matrix() {
-  // monthly only (first gate after the empty-series throw)
+  // monthly or quarterly only (first gate after the empty-series throw)
   {
     kalos::X13AutomaticRequest r = baseline(24);
     r.frequency = 6;
     r.seasonal.assign(4, kalos::X11SeasonalRequest::msr);
     const kalos::X13AutomaticFitResult res = kalos::x13_automatic_fit(r);
-    check_eq_s(res.status, "unsupported:x13 automatic fit monthly series only",
+    check_eq_s(res.status, "unsupported:x13 automatic fit monthly or quarterly series only",
                "freq gate");
     check(res.chain.empty(), "refusal runs nothing");
     check(res.variables.empty(), "refusal carries no variables");
@@ -577,7 +577,7 @@ void t01_status_matrix() {
       threw = true;
     }
     check(!threw && res.status ==
-                          "unsupported:x13 automatic fit monthly series only",
+                          "unsupported:x13 automatic fit monthly or quarterly series only",
           "freq gate beats shape throws");
   }
   // complete finite series (and it beats the later status gates)
