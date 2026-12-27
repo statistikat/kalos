@@ -4,10 +4,9 @@
 // argument) through kalos::select_tramo_arma and compares the probe lines
 // (direct_sel, the five dpanel rows, arm_result, after and the full event
 // log) against arma-facts.csv / arma-events.csv line for line with the
-// shared replay renderer (tests/tramo_arma_replay.h). The quarterly row
-// (cases with freq != 12) is an EXPECTED D11 REFUSAL (the unit must throw);
-// rows without a resvals hand-over (the constant series, whose
-// olsResiduals fails upstream) are record-only. The pcnt/maxspec gate lines
+// shared replay renderer (tests/tramo_arma_replay.h). Monthly and quarterly
+// cases use the same replay. Rows without a resvals hand-over (the constant
+// series, whose olsResiduals fails upstream) are record-only. The pcnt/maxspec gate lines
 // and the resvals vectors ride along inert.
 #include <kalos/tramo_arma_selection.hpp>
 
@@ -191,7 +190,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        if (r.period != 12) {
+        if (r.period != 12 && r.period != 4) {
             bool thrown = false;
             try {
                 kalos::select_tramo_arma(r);
@@ -199,7 +198,7 @@ int main(int argc, char** argv) {
                 thrown = true;
             }
             if (!thrown) {
-                fail(id + ": non-monthly request was not refused");
+                fail(id + ": unsupported period was not refused");
             } else {
                 ++refused;
             }

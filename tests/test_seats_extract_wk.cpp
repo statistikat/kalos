@@ -1,6 +1,6 @@
 // Item 24-C.1: replay the 36-case seats-wk-extraction corpus through
-// kalos::seats_extract_wk. Four envelope refusals (the quarterly series,
-// two KalmanSmoother requests and zero innovation variance) throw;
+// kalos::seats_extract_wk. Three envelope refusals (two KalmanSmoother
+// requests and zero innovation variance) throw;
 // every other case replays its status/dom/init/final fact lines EXACTLY -
 // line for line, double for double (%.17g round-trips through strtod, so the
 // captured text is the comparison itself).
@@ -237,6 +237,18 @@ int main(int argc, char** argv) {
     }
     check_components(c, "init", result.initial_components());
     check_components(c, "final", result.final_components());
+    if (c.freq == 4) {
+      auto misaligned = req;
+      misaligned.start_month = 2;
+      ++g_checks;
+      try {
+        kalos::seats_extract_wk(misaligned);
+        fail(c.id, "accepted a quarterly series starting in February");
+      } catch (const std::invalid_argument& e) {
+        if (std::string(e.what()) != "start_month must identify the first month of a period")
+          fail(c.id, "unexpected quarterly start refusal");
+      }
+    }
     if (std::string(c.id) == "x_airline") {
       for (const auto& boundary : golden_swk::kAirlineBoundaries) {
         auto trial = req;

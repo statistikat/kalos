@@ -10,8 +10,8 @@
 // domains, the init and final decomposition rows) line for line - key,
 // order and %.17g payload bit-exact.
 //
-// Sections: (1) replay the 32 admitted requests twice, comparing all facts;
-// (2) match the four frequency, Kalman-method and zero-variance refusals;
+// Sections: (1) replay the 33 admitted monthly and quarterly requests twice;
+// (2) match the three Kalman-method and zero-variance refusals;
 // (3) a cross-case audit tying the fact grammar to the cases.csv metadata
 // (the tier classification reproducing from the captured columns, "status
 // ok" <=> three dom rows plus init/final rows, a status error <=> no
@@ -42,8 +42,9 @@ std::string unquote(const std::string& s) {
   return s;
 }
 
-std::vector<std::string> fields(const std::string& line) {
+std::vector<std::string> fields(std::string line) {
   // Split one CSV line honouring quoted cells with embedded commas.
+  if (!line.empty() && line.back() == '\r') line.pop_back();
   std::vector<std::string> out;
   std::string cell;
   bool quoted = false;
@@ -221,7 +222,7 @@ int main(int argc, char** argv) {
         mean = tk[4] == "1";
       }
     }
-    if (c.freq != 12)
+    if (c.freq != 12 && c.freq != 4)
       c.refusal_reason = cfmt(kReasonFreq, c.freq);
     else if (c.method == "KalmanSmoother")
       c.refusal_reason = kReasonKalman;

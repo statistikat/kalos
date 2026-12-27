@@ -12,9 +12,10 @@ seam witnesses and a final record for automatic identification. Its decomposable
 that restores deterministic effects to the final series. The monthly RSA0
 template also runs directly from the original series via `run_tramo_seats_rsa0`.
 
-## Build
+## Standalone C++ build
 
-Install an LP64 OpenBLAS with CBLAS, LAPACK and LAPACKE (baseline 0.3.34), then:
+The standalone library requires LP64 OpenBLAS with CBLAS, LAPACK and LAPACKE
+(baseline 0.3.34). After installing it, build and test with CMake.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOpenBLAS_ROOT=/path/to/openblas
@@ -46,9 +47,12 @@ The outer team schedules whole fits dynamically, and Kalos suppresses nested
 teams. Keep host-language object conversion and callbacks on the calling thread.
 An optional interrupt callback runs on the calling thread between groups.
 
-Numerical sources use an internal nine-routine provider boundary. The standalone core and
-the Python and R bindings link the OpenBLAS C API.
-The provider is selected at build time, never switched dynamically.
+Kalos selects its BLAS and LAPACK provider at build time. The standalone
+library and Python binding use the OpenBLAS C API. The
+[rkalos source package](https://github.com/statistikat/rkalos#source-installation)
+bundles the core and uses R's configured LP64 BLAS and LAPACK by default.
+R users can skip the standalone build. Set `KALOS_BLAS_PROVIDER=openblas`
+when installing rkalos to compare against the OpenBLAS C API.
 
 See [implementation status](IMPLEMENTATION_STATUS.md), [contracts](docs/contracts/),
 and [original provenance](validation/reference/NATIVE_PROVENANCE.md).

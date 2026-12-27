@@ -117,10 +117,12 @@ TR0..TR5 TRfull` (the `fromString` spellings); every other name — `Trfull`,
 all `rsa*` — is refused (nullptr). Rows are the pinned getter values
 (autoModel on TR3+; TR0 with all outlier-detection flags off; TR0–TR3 the
 trend-constant mean, TR4/TR5/TRfull DEFAULT_UNUSED; calendar data per
-above). `build_tramo_model` refuses (`std::invalid_argument`): non-monthly
-frequency (the annual/quarterly corpus rows are JVM-qualified RECORD cases
-the unit rejects per D11), empty or all-NaN series, infinite values,
-bad months, declared SARIMA periods other than 0/12, resolved user
+above). `build_tramo_model` accepts monthly series and quarterly series
+without trading-day or Easter regressors. The raw CSV verifier and the
+generated-header test replay the quarterly facts and events and check that
+the annual request is refused. Other grounds for `std::invalid_argument`
+include empty or all-NaN series, infinite values, invalid starting periods,
+declared SARIMA periods other than zero or the input frequency, resolved user
 variables (21-I), stock/holidays/user-trading-day calendars, TD types other
 than TD2, registered TD blocks without a LeapYear LoP rule, julian/include
 Easter registrations. A derived-unused regression block is NOT a refusal.

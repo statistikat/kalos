@@ -8,8 +8,8 @@
 // update (after) - and the full ProcessingLog event sequence, rebuilt from
 // the unit's events/panel/selection with the observer's depth and CInfo
 // detail rendering (tests/tramo_arma_replay.h), against the captured probe
-// lines, %.17g for bit pattern for bit pattern. The quarterly case asserts
-// the D11 refusal and the constant-series case pins the upstream
+// lines, %.17g for bit pattern for bit pattern. The quarterly case replays
+// the same facts and the constant-series case pins the upstream
 // olsResiduals failure (no residual hand-over exists, record only); the
 // pcnt/maxspec gate lines and the resvals hand-over ride along inert
 // (docs/contracts/tramo-arma-selection-contract.md).
@@ -61,6 +61,11 @@ int replay_case(const kalos::test::TArmaCase& c) {
     r.bq0 = c.bq0;
     r.seasonal = c.seasonal != 0;
     r.accept_white_noise = c.wn != 0;
+    if (r.period == 4) {
+        auto annual = r;
+        annual.period = 1;
+        CHECK_THROWS(kalos::select_tramo_arma(annual));
+    }
     const auto d = kalos::select_tramo_arma(r);
     const auto got = produced(c.id, d);
     if (got.size() != c.nwant) {

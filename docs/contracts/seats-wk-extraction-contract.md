@@ -32,7 +32,9 @@ auto x = kalos::seats_extract_wk(req);
 24-A validator runs first and its refusals propagate unchanged):
 
 1. `seats_extract_wk: annual frequency %d is outside the D11 monthly-first
-   envelope` — anything but period/frequency 12 (D11).
+   envelope` — the frequency must be 4 or 12 and must match the validated
+   model period. The start month must identify the first month of a period.
+   Quarterly starts therefore use January, April, July or October.
 2. `seats_extract_wk: components_method KalmanSmoother is outside the D1
    envelope (the Kalman estimator is not ported)` — D1, WK-only.
 3. `seats_extract_wk: innovation variance 0 selects the JVM
@@ -105,7 +107,9 @@ OpenJDK 21); 36 cases captured twice with byte-identical csv output under
 `tools/gen_seats_wk_extraction_golden.py` harvests the replayed subset
 (status/dom/init/final rows + request echo + series + start) into
 `tests/jvm_seats_wk_extraction.h`; `test_seats_extract_wk` replays all 36
-cases, including the four envelope refusals, the classical airline retry and the degenerate fixMa MatrixException. The standalone sweep also reads the raw csv directly.
+cases, including the quarterly case, the three envelope refusals, the
+classical airline retry and the degenerate fixMa MatrixException. CTest also
+runs `verify_seats_wk_extraction` directly against the CSV files.
 
 Eight boundary requests cover both adjacent floating-point values at 0.36 and
 0.7, an interior value and an absent ordinary MA. Each reproduces the adjusted
@@ -128,8 +132,7 @@ aborted the run.
 - Other seasonal refits, order reductions and retries that change differencing remain open.
 - The `dom` null branch (`TsDomain.DEFAULT_EMPTY` printing "n 0 start 1970
   0") is unreachable inside the envelope (corpus: x_kalman context rows).
-- Kalman smoothing (D1), Noisy mode (D6), the quarterly
-  frequency path (D11) and the ConcentratedLikelihood variance path stay
+- Kalman smoothing (D1), Noisy mode (D6) and the ConcentratedLikelihood variance path stay
   fail-closed by register decision.
 
 ## 24-D extraction result for pipeline assembly

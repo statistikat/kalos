@@ -8,9 +8,9 @@
 // every request override against the live TramoSpec getters), the built
 // ModelDescription fact lines (start rule, SARIMA spec, log/LoP/mean
 // flags, missing plan, sorted variable list - all byte-identical strings
-// with %.17g doubles), and the ProcessingLog warnings. The two non-monthly
-// record cases must be REFUSED by the unit (register D11) even though the
-// JVM built them. Structural cases cover the template-name matrix, the
+// with %.17g doubles), and the ProcessingLog warnings. The original D11
+// records include a supported quarterly case and an annual refusal.
+// Structural cases cover the template-name matrix, the
 // fail-closed rejection matrix and determinism. The corpus is re-verified
 // end-to-end from the csv files by the sweep tools/verify_tramo_model_builder.cpp.
 #include "kalos/tramo_model_builder.hpp"
@@ -102,6 +102,14 @@ void replay_case(const golden_tmb::Case& c) {
     if (c.reject && parsed.req.annual_frequency != 4) {
         expect_throw(id + " refusal", [&] { kalos::build_tramo_model(parsed.req); });
         return;
+    }
+    if (parsed.req.annual_frequency == 4) {
+        auto td = parsed.req;
+        td.trading_days.used = true;
+        expect_throw(id + " trading days", [&] { kalos::build_tramo_model(td); });
+        auto easter = parsed.req;
+        easter.easter.used = true;
+        expect_throw(id + " Easter", [&] { kalos::build_tramo_model(easter); });
     }
 
     // 2. built ModelDescription facts.
