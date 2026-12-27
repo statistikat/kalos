@@ -1,7 +1,9 @@
 # Numerical implementation provenance
 
-Evidence checked on 2026-11-13. This extends the original oracle inventory;
-it does not rewrite that historical manifest or assert legal clearance.
+Evidence checked on 2026-11-13. This extends the original oracle inventory
+and preserves its historical manifest. The dated implementation notes use
+pre-split paths. See the [migration map](../migration/path-map.json) and
+[current contracts](../../docs/contracts/) for relocated files.
 
 ## Identified published release
 
@@ -10,7 +12,7 @@ The installed reference contains 16 JD+ JARs with Maven coordinates
 digests matches the corresponding checksum published by Maven Central. Exact
 artifact names, hashes and primary-source URLs are recorded in
 [provenance-jdplus-3.9.0.csv](provenance-jdplus-3.9.0.csv); they can be compared
-offline with `inst/tinytest/fixtures/backend/oracle-manifest.R`.
+offline with [the pinned manifest](../fixtures/backend/oracle-manifest.R).
 
 The official [3.9.0 release](https://github.com/jdemetra/jdplus-main/releases/tag/v3.9.0)
 was published on 2026-09-14. Its
@@ -110,7 +112,7 @@ likelihoods independently test the implementation. Public pinned X-13 outputs
 identify the conditional-regression residual-df convention. TRAMO outputs are
 explicitly recorded as a separate unresolved convention. No upstream numerical
 implementation was inspected, copied or translated for this slice. See
-[the information contract](../native-tests/arma-information-contract.md) and
+[the information contract](../../docs/contracts/arma-information-contract.md) and
 [reference notes](arma-information-notes.md).
 
 Slice 20c.1b.1 adds a prospective dense Gaussian residual-information oracle in
@@ -131,7 +133,7 @@ its numerical motivation and validation are in `arma-fit-notes.md`.
 
 The detailed state-space equations, sign conventions, initialization, numerical
 limits and oracle interpretation are recorded in
-[state-space-contract.md](../native-tests/state-space-contract.md). This is an
+[state-space-contract.md](../../docs/contracts/state-space-contract.md). This is an
 authorship and reference record, not a claim of a formally isolated clean-room
 process. The dependency/distribution review above still applies.
 
@@ -164,7 +166,7 @@ in its isotropic-damping reconstruction. No upstream numerical implementation
 was read, copied or translated for these modules. Exploratory runtime field
 inspection identified damping/scale constants; production code does not embed
 those constants or emulate the optimizer's control flow. Recorded state is not
-a covariance lookup. See [the TRAMO contract](../native-tests/tramo-information-contract.md)
+a covariance lookup. See [the TRAMO contract](../../docs/contracts/tramo-information-contract.md)
 and [the comparison notes](tramo-information-notes.md).
 
 Slice 20c.2a.1 independently assembles conditional GLS coefficient covariance
@@ -174,7 +176,7 @@ parameter uncertainty. Independent dense Gaussian joint projection and closed
 OLS formulas validate the algebra; 64 direct fits per public preprocessing
 engine qualify the denominator and free/fixed directions. No new upstream
 implementation was inspected or copied. See the
-[regression information contract](../native-tests/regression-information-contract.md).
+[regression information contract](../../docs/contracts/regression-information-contract.md).
 
 Slice 20c.2a.2 derives joint profile-ML covariance from the Gaussian GLS
 first-order condition and block-Hessian inversion. `vector_jacobian.cpp` and

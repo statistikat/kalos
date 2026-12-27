@@ -89,6 +89,6 @@ Run it with `numerics.cpp`, `linear_algebra.cpp`, `arma_parameters.cpp`,
 `arma_identification.cpp` and the existing R BLAS/LAPACK link flags. Prebuilt
 numerical libraries are not sanitizer-instrumented.
 
-The paired [fitted-model qualification](../reference/arma-fit-notes.md) adds
+The paired [fitted-model qualification](../../validation/reference/arma-fit-notes.md) adds
 independent minima, deterministic alternate starts and pinned direct fits.
 Finite-sample information and estimated-parameter uncertainty remain item 20c.

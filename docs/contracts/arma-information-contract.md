@@ -28,7 +28,7 @@ zero-error directions. The conditional method first fits GLS once and counts
 that evaluation against its budget.
 
 The second convention was inferred from pinned public X-13/JD+ 3.9.0 outputs and
-checked independently; see [the comparison notes](../reference/arma-information-notes.md).
+checked independently; see [the comparison notes](../../validation/reference/arma-information-notes.md).
 It is a compatibility calculation and does not propagate uncertainty in the
 fitted regression coefficients into ARMA covariance. The first method retains
 that nuisance profiling. Neither method estimates an exact finite-sample sampling

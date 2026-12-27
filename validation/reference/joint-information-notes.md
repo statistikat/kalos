@@ -3,7 +3,7 @@
 Slice 20c.2a.2 implements a joint inverse observed Hessian for free regression
 and physical ARMA coefficients with innovation scale profiled out. Its Schur
 construction is derived independently from the Gaussian GLS first-order
-condition. The [core contract](../native-tests/regression-information-contract.md)
+condition. The [core contract](../../docs/contracts/regression-information-contract.md)
 explains the formula, correction-response derivatives, scales, conditioning,
 unavailable states and the explicitly separate conditional estimator.
 

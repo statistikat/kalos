@@ -1,16 +1,15 @@
 # Deterministic ARMA optimization (20b.2b.1)
 
-`native_arma_optimize()` minimizes the prepared
+`rkalos::arma_optimize()` minimizes the prepared
 [20b.2a objective](arma-objective-contract.md) with fixed orders, differencing,
 transformation, regression design and coefficient constraints. It runs the
-independently authored C++ solver through a thin Rcpp boundary. It is not
-automatic model selection, a seasonal-adjustment fit, or full JD+ estimator
-qualification. The legacy backend remains the public fitting default.
+independently authored C++ solver through a thin Rcpp boundary. Automatic model
+selection and seasonal adjustment have separate entry points.
 
 ```r
-context <- persephone3:::native_arma_objective_setup(
-  ts(sin(seq_len(60)), frequency = 4), ar = NA_real_, include_mean = TRUE)
-fit <- persephone3:::native_arma_optimize(context)
+y <- ts(100 + sin(seq_len(120) / 3), start = c(2000, 1), frequency = 12)
+context <- rkalos::arma_objective_setup(y, ar = NA_real_, initial = list(ar = 0.2))
+fit <- rkalos::arma_optimize(context)
 fit$status
 fit$final$parameters$coefficients
 fit$gradient
@@ -77,6 +76,36 @@ estimate is at most `gradient_tolerance/8 + 1e-3*abs(g_fine)`. Convergence requi
 bounds or statistical standard errors**. Scalar density derivatives provide
 independent checks of those estimates in the mandatory test matrix.
 
+### AR(1) close to either unit root
+
+The example above has a maximum-likelihood coefficient near 0.99999733.
+Finite differences there can lose accuracy before the score is small enough.
+If the ordinary solver returns `gradient_unavailable` within one initial
+difference width of a boundary, a complete, undifferenced, zero-mean AR(1)
+with one free coefficient and no regressors has a second way to check the
+gradient. This check applies to the direct objective only. Profile and
+stationary estimation paths retain their existing behavior.
+
+Write `phi = s * (1 - t) = (1 - margin) * u` with sign `s`. For the prepared
+observations, let `a` be the sum of squared differences `(x[i] - s*x[i-1])^2`,
+`b = x[1]^2 + x[n]^2 - a`, and `c` the sum of squares of interior observations.
+The stationary sum of squares is `Q = a + t*(b + t*c)`. Up to a constant the
+negative concentrated log likelihood is `(n*log(Q) - log(t*(2-t)))/2`.
+Its derivative in working units is
+
+```text
+s * (1 - margin) * ((1 - t)/(t*(2 - t)) - n*(b + 2*t*c)/(2*Q))
+```
+
+Bisection requires a negative-to-positive derivative crossing in the local
+interval of radius `min(difference_step, max_step)` inside the open boundary.
+A move costs one objective evaluation and one accepted iteration, subject
+to the existing budgets, descent and Armijo checks. The solver recomputes
+the score at the decoded coefficient and estimates its rounding error by
+`(16 + 4*n)*epsilon/(1 - abs(phi))`. Both accuracy tests above still apply.
+Success records `analytic_ar1` with a zero difference width. If any check
+fails, the solver retains the original point and `gradient_unavailable`.
+
 The inverse-Hessian approximation is an optimization aid and is not returned
 as coefficient covariance. Small parameter movement or small likelihood change
 alone cannot establish convergence: if both stall while the gradient criterion
@@ -128,7 +157,7 @@ a monotone trace of accepted objectives. Everything serializes as plain R data.
 | `no_free_parameters` | One valid conditional regression evaluation; success, but no ARMA optimization/convergence claimed |
 | `initial_unavailable` | Starting objective unavailable; its original reason is retained |
 | `evaluation_limit` / `iteration_limit` | Budget reached; last accepted candidate retained |
-| `gradient_unavailable` | No feasible, sufficiently accurate derivative stencil |
+| `gradient_unavailable` | No feasible, sufficiently accurate derivative |
 | `line_search_failed` | No accepted feasible decrease within the halving limit |
 | `stalled` | Small movement/change without a sufficiently small gradient |
 | `step_resolution_limit` | A proposed move rounds back to the current point |
@@ -150,9 +179,9 @@ point. It adds no likelihood evaluations, changes no stopping status and does
 not replace finite-sample identification. Its SVD work and interrupt callbacks
 run on the main thread after the optimizer returns.
 
-## Validation and next work
+## Validation
 
-The mandatory R suite has **1,196 assertions**, including 58 fits against
+The original R qualification included 58 fits against
 independent dense Gaussian minima: 48 AR(1)/MA(1) starts across two frequencies,
 windows, missingness and identity/log inputs; three mixed AR(2) starts; three
 joint ARMA(1,1) starts; and four seasonal AR/MA models with seasonal integration
@@ -165,12 +194,11 @@ reuse and serial/OpenMP equality.
 and Rosenbrock optima, feasible one-sided differences, strict budgets, stalls,
 precision failure and all 12 callbacks of its cancellation case.
 `test_arma_optimizer.cpp` compares an independently minimized closed AR(1)
-density and checks 967 actual main-thread callback boundaries plus reuse. Both
-pass strict C++17 and ASan/UBSan; prebuilt numerical libraries are not instrumented.
+density and checks 967 actual main-thread callback boundaries plus reuse.
+It also verifies the score independently near both unit roots, including
+the example above, and checks the budgets and accuracy limits.
 
-**20b.2b.2** now adds [bounded fitted-model qualification](../reference/arma-fit-notes.md)
+See [bounded fitted-model qualification](../../validation/reference/arma-fit-notes.md)
 against pinned JD+ APIs, independent minima and difficult starts, plus the
-structural redundancy screen. Broader fit acceptance, finite-sample information,
-ARMA/regression uncertainty, platform evidence, forecasts and the native
-seasonal-adjustment pipeline remain separate work. Reference fixtures,
-statistical tolerances, model-selection policy and defaults are unchanged.
+structural redundancy screen. See the [contracts index](README.md) for
+information matrices, regression uncertainty and seasonal-adjustment workflows.

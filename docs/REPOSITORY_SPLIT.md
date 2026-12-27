@@ -1,14 +1,14 @@
 # Repository split delivery record
 
-Updated 2026-11-14. The four local checkouts are siblings under
-`~/git/seasonaladjustment` and are named `kalos`, `rkalos`, `pykalos`, and
-`persephone`. The Persephone R package is named `persephone3`.
+Kalos owns the C++17 engine, numerical contracts and reference tooling.
+[rkalos](https://github.com/statistikat/rkalos) and
+[pykalos](https://github.com/statistikat/pykalos) each consume pinned
+source snapshots. Both expose monthly and quarterly seasonal-adjustment
+workflows. [Persephone3](https://github.com/statistikat/persephone3/tree/rkalos_backend)
+requires rkalos on its `rkalos_backend` branch and owns the R6 application.
+See the [README](../README.md) for the current numerical providers.
 
-The maintainer confirmed **required rkalos**: `persephone3 → rkalos → kalos`,
-with `pykalos → kalos`. The Python scope is a minimal working binding and package
-structure; full model APIs, NumPy adapters and distributable binary wheels are
-explicitly deferred. These decisions supersede the older optional-adapter and
-Python-parity clauses in the recorded plan below.
+## Initial migration, 2026-11-14
 
 Filtered histories retain 116 relevant core commits and 102 R commits, with
 original-to-filtered maps. All original fixtures and historical reports retain
@@ -16,14 +16,9 @@ their bytes. Active reference commands now use rkalos and Kalos paths, with an
 explicit frozen output-request inventory and separate original capture snapshots.
 The original source repository and branch history remain intact.
 
-The implementation/status MD files are owned by their repositories. Kalos holds
-the numerical roadmap, contracts, reference tooling and external-library evaluation;
-rkalos holds R API/build/test work; pykalos holds only the minimal Python scope;
-Persephone holds application and required-dependency integration work.
-
-Local artifact qualification and publication progress are recorded in the root
-implementation status. No registry release, default-backend switch or merge into
-Persephone's default branch is part of this migration.
+The initial migration excluded registry releases, a default-backend switch
+and a merge into Persephone's default branch. The original plan below
+records the decisions made before the split.
 
 ---
 
@@ -33,9 +28,9 @@ Recorded: **2026-11-13**. Status: **agreed direction saved for later implementat
 This document describes future repository and package work; it does not record
 an executed split or completed release qualification.
 
-Related documents: [implementation status](IMPLEMENTATION_STATUS.md),
-[external library evaluation](EXTERNAL_LIBRARY_EVALUATION.md), and
-[numerical provenance](tools/reference/NATIVE_PROVENANCE.md).
+Related documents: [implementation status](../IMPLEMENTATION_STATUS.md),
+[external library evaluation](../EXTERNAL_LIBRARY_EVALUATION.md), and
+[numerical provenance](../validation/reference/NATIVE_PROVENANCE.md).
 
 ## Decisions and current scope
 

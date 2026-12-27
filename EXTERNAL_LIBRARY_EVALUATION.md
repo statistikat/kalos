@@ -1,29 +1,19 @@
-> Ownership update, 2026-11-14: this evaluation belongs to Kalos. The repository
-> split does not adopt these candidate algorithms. All experiments remain
-> separate, with the original accuracy and matched-timing gates. The implemented
-> baseline now extends through 22b.2; the historical survey below is retained.
-
 # External numerical library evaluation
 
-Recorded: **2026-11-13**. Status (updated **2026-11-26**): the candidates below have now been
-profiled and benchmarked against this core under the procedure at the end of this
-document; decision records per candidate are in the
-M9 report (`M9_REPORT.md` at the family workspace root, with the qualification dossiers
-listed there). **One candidate is now adopted**: the SLICOT SB03MD discrete-Lyapunov
-solver ships as a vendored, license-pinned minimal closure behind an m ≥ 8 size gate
-(M11 in [implementation status](IMPLEMENTATION_STATUS.md)), with the pivoted-QR route
-retained below the gate and as the documented `KALOS_WITH_SLICOT=OFF` build. The
-optimizer candidates were rejected on measured grounds; the evaluation also located a
-larger internal lever (LM eligibility widening) outside this document's scope. Each
-candidate section below now carries its dated disposition; the protocol steps at the
-end were executed per candidate, with the platform-qualification step (step 6) open
-on macOS/Windows as a recorded hosted-CI obligation of the SLICOT adoption.
+Kalos uses pivoted QR for all stationary initializations. Commit
+[`0480d76`](https://github.com/statistikat/kalos/commit/0480d76) removed SLICOT
+and its build option. Standalone C++ and Python use LP64 OpenBLAS with a
+0.3.34 baseline. The R binding uses R's configured LP64 BLAS and LAPACK
+by default. Set `KALOS_BLAS_PROVIDER=openblas` when installing rkalos
+from source to compare providers.
 
-Related documents: [implementation status](IMPLEMENTATION_STATUS.md),
-[repository split plan](KALOS_REPOSITORY_SPLIT_PLAN.md), and
-[numerical provenance](tools/reference/NATIVE_PROVENANCE.md).
+The original survey began on 2026-11-13. It records the candidate evaluations
+through 2026-11-26, including the temporary adoption of SLICOT. See the
+[implementation status](IMPLEMENTATION_STATUS.md),
+[repository split record](docs/REPOSITORY_SPLIT.md), and
+[numerical provenance](validation/reference/NATIVE_PROVENANCE.md).
 
-## Purpose and current baseline
+## Purpose and comparison baseline
 
 Evaluate existing numerical software where it can reduce execution time,
 improve starting estimates, or provide an independently implemented optimizer.
@@ -31,27 +21,18 @@ Keep the current implementation and its statistical contracts as the comparison
 baseline. A dependency's advertised speed or a different fitted answer does not
 establish an improvement for this engine.
 
-The recorded numerical delivery now includes **20c.1a observed information**.
-The fitted timing baseline remains **20b.2b.2** (`9cd42b3`), with matched API
+The original fitted timing baseline was **20b.2b.2** (`9cd42b3`), with matched API
 timing added at commit `4142955edb74d16999e13e4a52108acf181c9be0`. The core already
 implements bounded fixed-order ARMA optimization over a concentrated
 regression-SARIMA likelihood, stable/invertible parameter maps, exact fixed
 coefficients, and structural transfer diagnostics. It also provides separately
 labelled profile-ML and conditional-regression/residual-df observed-information
-calculations. The latter is qualified against pinned X-13; TRAMO covariance and
-joint regression uncertainty remain open. Follow the
-[information contract](tools/native-tests/arma-information-contract.md) and
-implementation status for their precise support limits. Freeze the actual
-reviewed source revision before evaluating a candidate; the timing baseline
-alone does not represent all current functionality.
-
-OpenBLAS **0.3.34** has already been selected for standalone C++ and Python in
-the split plan. The candidates below are additional, separate evaluations.
-`rkalos` prefers the pinned provider at build time through
-`KALOS_OPENBLAS_ROOT` (static `libopenblas.a` preferred, linked against R's
-FLIBS and bound with `--exclude-libs,ALL -Bsymbolic`); the qualification lanes
-and CI pin it to the same 0.3.34 archive, and R-configured or system detection
-is consulted only when no pin is provided.
+calculations. The latter is qualified against pinned X-13. See the
+[information contract](docs/contracts/arma-information-contract.md),
+[TRAMO covariance](docs/contracts/tramo-information-contract.md) and
+[joint regression uncertainty](docs/contracts/regression-information-contract.md)
+for their distinct scopes. Freeze the reviewed source revision before
+evaluating a candidate.
 
 ## Recommended order
 
@@ -103,18 +84,16 @@ Keep interruption checks around the external call and test successful reuse afte
 cancellation. This experiment concerns stationary initialization, not replacement
 of the exact diffuse filter or its initial-coordinate normalization.
 
-**Adopted (M11, 2026-11-26).** The vendored closure is SLICOT 5.9.1-dev at revision
+**Historical adoption (M11, 2026-11-26), removed in `0480d76`.**
+The experiment used SLICOT 5.9.1-dev at revision
 `5eeb845d84f5a60f6069754b7819dad468951933` (BSD-3-Clause), the eight-member
 link-map-minimal SB03MD set under `vendor/slicot/` with `UPSTREAM.md` provenance
-and a sha256 manifest; every external BLAS/LAPACK symbol resolves against the
-pinned OpenBLAS provider. `stationary_initialization` uses it for state order ≥ 8
-and keeps the pivoted-QR route below the gate and in `KALOS_WITH_SLICOT=OFF`
-builds. The contracts above ship verbatim: SCALE and INFO are inspected explicitly
-and a failed solve surfaces (no silent fallback), the SEP estimate stays
-informational and does not replace the certificate condition measure, interruption
-checkpoints bracket the opaque Fortran calls, and reuse after cancellation is
-qualified. Decision records: `tmp_opencode/m9-perf/seam/SEAM-QUALIFICATION-2026-11-25.md`
-and `tmp_opencode/m9-perf/seam-r/RQUAL-2026-11-25.md`.
+and a SHA256 manifest. The pinned OpenBLAS provider resolved all external
+BLAS/LAPACK symbols. `stationary_initialization` used SLICOT for state order
+≥ 8 and kept pivoted QR below the gate and in `KALOS_WITH_SLICOT=OFF` builds.
+The implementation checked SCALE and INFO explicitly, surfaced failed solves,
+kept SEP informational, and checked cancellation before and after the
+Fortran calls. Qualification included reuse after cancellation.
 
 ### RhysU/ar: inexpensive starting coefficients
 
@@ -221,9 +200,9 @@ both projects remain comparative references only, per their source review.
    Pin each candidate's source revision and record all selected components,
    dependencies, and notices in the existing provenance workflow.
 2. Profile the current fitted workload before implementation. Reuse
-   [the prospective fit matrix](inst/tinytest/fixtures/native/arma-fit-cases.R),
-   [fit qualification](tools/reference/verify-arma-fits.R), and
-   [matched API timing](tools/reference/fit-timing.R). The existing timing helper
+   [the prospective fit matrix](validation/fixtures/native/arma-fit-cases.R),
+   [fit qualification](validation/reference/verify-arma-fits.R), and
+   [matched API timing](validation/reference/fit-timing.R). The existing timing helper
    assumes native/JD+ engines; extend or wrap it for candidate comparisons while
    preserving its original comparison and frozen artifacts.
 3. Compare one change at a time. Cover monthly/quarterly data, permitted seasonal

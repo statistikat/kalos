@@ -132,7 +132,7 @@ identities, fixed/free/alias/scale boundaries, window/log/context behavior,
 serialization and serial/parallel identity. `test_regression_likelihood.cpp`
 adds standalone strict-warning, ASan/UBSan, callback/reuse, actual-worker equality
 and extreme numeric range checks. Prebuilt BLAS/LAPACK is not instrumented.
-The read-only [reference probes](../reference/regression-notes.md) qualify the
+The read-only [reference probes](../../validation/reference/regression-notes.md) qualify the
 bounded pinned-JD+ conventions without changing stored fixtures or tolerances.
 
 Bounded ARMA optimization and the prospective fitted-reference matrix are

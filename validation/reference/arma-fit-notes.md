@@ -7,16 +7,16 @@ No stored fixture, reference tolerance, numerical upstream source or fitting
 default is changed. Timing reports may be saved separately from the frozen corpus.
 
 ```sh
-Rscript tools/reference/verify-arma-fits.R
+Rscript validation/reference/verify-arma-fits.R
 # Use a previously compiled development tree:
-Rscript tools/reference/verify-arma-fits.R --source
+Rscript validation/reference/verify-arma-fits.R --source
 # Numerical qualification only, without the repeated timing phase:
-Rscript tools/reference/verify-arma-fits.R --no-timing
+Rscript validation/reference/verify-arma-fits.R --no-timing
 ```
 
 ## Prospective matrix and comparison rules
 
-The matrix is declared in `inst/tinytest/fixtures/native/arma-fit-cases.R`, shared
+The matrix is declared in `validation/fixtures/native/arma-fit-cases.R`, shared
 by mandatory Java-free tests and this live probe. Its 64 cases cross monthly and
 quarterly data, complete and leading/internal/trailing gaps, identity and log
 transformations, and eight fixed-order models:
@@ -75,7 +75,7 @@ coefficient agreement within `1e-6` and objective agreement within `2e-8`.
 
 Exact and near shared factors, a converged redundant ridge, mixed fixed/free
 constraints, near-unit coefficients and weak/aliased regression designs are
-covered separately by the [transfer-sensitivity screen](../native-tests/arma-identification-contract.md).
+covered separately by the [transfer-sensitivity screen](../../docs/contracts/arma-identification-contract.md).
 Its full rank does not establish finite-sample identification.
 
 ## Numerical correction exposed by qualification
@@ -148,7 +148,7 @@ empty output directory outside the frozen corpus:
 
 ```sh
 mkdir -p /tmp/persephone-fit-times
-Rscript tools/reference/verify-arma-fits.R \
+Rscript validation/reference/verify-arma-fits.R \
   --timing-repeats=3 --timing-min-seconds=0.05 \
   --timing-output=/tmp/persephone-fit-times
 ```
@@ -200,7 +200,7 @@ directory:
 mkdir -p /tmp/persephone-fit-times
 PERSEPHONE_NUM_THREADS=2 OMP_NUM_THREADS=2 OMP_DYNAMIC=FALSE \
 VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-Rscript tools/reference/verify-arma-fits.R \
+Rscript validation/reference/verify-arma-fits.R \
   --timing-output=/tmp/persephone-fit-times
 ```
 

@@ -1,12 +1,10 @@
 # Automatic-spec X-13 pipeline (21-H, stage Z) — integration contract
 
-**Status: design contract at the slice boundary — the composition code
-follows the slices scheduled at the bottom.** This document is the durable
-integration record for the 21-H pipeline: the pinned module order, the
-chained decision-record vocabulary, the estimation adapter (call-site map
-from the JVM processors to the qualified Kalos seams), the scope envelope
-and fail-closed matrix, and the two producer gaps that gate the code
-slices. Bytecode sources of record: the current-jar dumps under
+The [automatic fit](../../include/kalos/x13_automatic.hpp) accepts complete
+monthly and quarterly series. See the [scope and refusal matrix](#scope-envelope-and-fail-closed-matrix)
+for the supported inputs. This document records the module order, decisions,
+estimation adapter and original 21-H implementation plan. The historical
+qualification panels below used monthly series. The reference dumps were under
 `/tmp/opencode/jdprobe/cur/` (jdplus 3.9.0, re-pinned 2026-11-19; the old
 `h1/h2` orchestration dumps are superseded per the pinning notes SECTION
 12), the per-unit contracts of items 21-A…21-G and 21-H slice 1, and
@@ -21,7 +19,8 @@ fixed fit**, additive behind the kind:
 enum class X13FitSpecKind { fixed, automatic }; // default fixed = today
 
 struct X13AutomaticRequest {
-    std::vector<double> input;       // complete, finite, monthly (freq 12)
+    std::vector<double> input;       // complete, finite
+    int frequency = 12;              // monthly (12) or quarterly (4)
     int first_period = 1;
     // ---- decoder-equivalent module state, ALL required request data ----
     double aicc_log_correction;      // TransformSpec aicDiff (-2.0 in corpus)
@@ -35,7 +34,7 @@ struct X13AutomaticRequest {
     // derived flag; tsig cutoffs arrive, never literals at the seam
     // X-11 block as in X13FitRequest: seasonal requests (Msr allowed),
     // trend_length (0 = automatic allowed), REQUIRED sigma policy,
-    // sigma cuttings, mode, X-11 horizons (21-H.4: month counts, a negative
+    // sigma cuttings, mode, X-11 horizons (21-H.4: period counts, a negative
     // value meaning |h| annual frequencies, exactly as the pinned process
     // reads them; they route the initialStep extension path downstream)
     ...
@@ -487,9 +486,8 @@ SECTION 15 carries the probe evidence):
   composed", "available"`, and the caught-throw path ends with a
   `"failed"` entry whose first note is the machine message.
 * **Entry-point gate order** (pinned by the suite): the empty-series
-  `invalid_argument` throw first, then the monthly-status refusal (it
-  answers for every non-monthly request before anything interprets its
-  shape), then the shape throws (`first_period`, one-seasonal-entry-per-
+  `invalid_argument` throw first, then the frequency refusal (frequencies
+  outside 4 and 12), then the shape throws (`first_period`, one-seasonal-entry-per-
   period, `size <= 13`, outliers-without-type), then the status gates in
   order finite-data, explicit-sigma, deferred-modules,
   full-series-span. A refused request carries an empty chain; a caught

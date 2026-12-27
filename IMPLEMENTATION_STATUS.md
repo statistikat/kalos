@@ -1,9 +1,16 @@
-# Kalos implementation status and next-work plan
+# Kalos implementation status
 
-Updated: **2026-11-14**. Numerical scope through **22b.2** is preserved. The core
-is now an independent C++17 library, without R, Rcpp, Python or Java dependencies.
-Sibling bindings consume pinned generated snapshots. Persephone will require
-rkalos; Python intentionally exposes only a minimal initial surface.
+Kalos provides monthly and quarterly X-13 and TRAMO/SEATS fits, fixed-order
+SARIMA estimation, uncertainty and prediction. The independent C++17 library
+has no R, Rcpp, Python or Java dependency. Both [rkalos](https://github.com/statistikat/rkalos)
+and [pykalos](https://github.com/statistikat/pykalos) consume pinned source
+snapshots. Persephone3 uses rkalos on its `rkalos_backend` branch.
+
+See the [README](README.md) for build instructions and current scope,
+the [contracts](docs/contracts/) for numerical limits and the
+[changelog](CHANGELOG.md) for recent changes. The dated implementation
+records below describe each milestone at the time it landed. Their test
+counts, dependencies and next steps apply to those revisions.
 
 ## M13 — Stale-likelihood repair: no-candidate estimation results report a missing likelihood (adaption item 3) — 2026-11-27
 
@@ -2083,8 +2090,7 @@ determinism. Gates: ctest 53/53 in the Release OpenMP and serial builds;
 ASan/UBSan clean for `test_differencing_decision`; sweeps 39/39 + 27/27 +
 11/11 + 98/98; manifest 122 core / 112 fixture / 154 evidence;
 `verify-migration.py` unchanged at 406. Contract:
-[differencing-decision-contract.md](docs/contracts/differencing-decision-
-contract.md).
+[differencing-decision-contract.md](docs/contracts/differencing-decision-contract.md).
 
 **Maintainer-decision ledger (stage F).** Nothing promoted: decision 5 stays
 open, the period domain {4, 12} is a qualification scope (the pinned JVM
@@ -2149,8 +2155,7 @@ Gates: ctest 54/54 in the Release OpenMP and serial builds; ASan/UBSan clean
 for `test_initial_arma_identification`; sweeps 4368-checks/0 + 27/27 + 11/11
 + 98/98 + 39/39; manifest 124 core / 112 fixture / 162 evidence;
 `verify-migration.py` unchanged at 406. Contract:
-[initial-arma-identification-contract.md](docs/contracts/initial-arma-
-identification-contract.md).
+[initial-arma-identification-contract.md](docs/contracts/initial-arma-identification-contract.md).
 
 **Maintainer-decision ledger (stage M).** Nothing promoted: decision 6 stays
 open — the BIC refinement thresholds (0.0025…0.25) and the balanced/mixed

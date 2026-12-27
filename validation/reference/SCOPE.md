@@ -1,20 +1,20 @@
 # Native backend scope and reference provenance
 
-Implementation item 16 starts with a reproducible inventory of the current
-interface and the artifacts actually used for reference calculations.
+Item 16 recorded the original interface and the artifacts used for reference
+calculations. See the [current contracts](../../docs/contracts/) for the
+capabilities of the native engine.
 
-## Reproduce the inventory
+## Verify the inventory
 
 ```sh
-# Reproduce the committed inventory together with its reference fixtures.
-Rscript tools/reference/generate.R
-
-# Only for an initial inventory before a fixture corpus exists.
-Rscript tools/reference/inventory.R
+# Verify historical bytes, then check fixture integrity and comparison rules.
+python3 tools/verify-migration.py
+Rscript validation/reference/verify.R
 ```
 
-The script requires the installed rjd3 packages, rJava, RProtoBuf and `digest`.
-It loads the reference backend but never calls Persephone or changes libraries.
+The offline R verifier requires `digest`. Use `--live` for a replay with the
+pinned rjd3 packages, rJava and RProtoBuf. The generator writes to the
+fixture tree, so keep regeneration experiments in a separate checkout.
 An existing inventory rejects changes to package versions, JAR hashes, R or
 JVM unless explicitly invoked with `--refresh-reference` for a reviewed update.
 Once a corpus exists, direct `inventory.R` invocation stops before loading the
@@ -22,7 +22,7 @@ oracle or changing any artifacts, including with `--refresh-reference`. Use
 `generate.R` (or `generate.R --refresh-reference` for a reviewed oracle change)
 so inventory, fresh calculations and checksums are regenerated together.
 
-The outputs in `inst/tinytest/fixtures/backend/` are:
+The outputs in `validation/fixtures/backend/` are:
 
 | Artifact | Meaning |
 | --- | --- |
@@ -42,17 +42,17 @@ paths to hardcode in the runtime package.
 
 The researched upstream commit
 [`15f1821fa71a949f842a5891e7cd68c83187f76d`](https://github.com/jdemetra/jdplus-main/commit/15f1821fa71a949f842a5891e7cd68c83187f76d)
-declares 3.9.1-SNAPSHOT. It is not asserted to be the source of the installed
-3.9.0 JARs. Their checksums pin the reference artifacts, but source revision
-mapping is still unresolved in the captured wrapper/Maven metadata.
+declares 3.9.1-SNAPSHOT. The [provenance record](NATIVE_PROVENANCE.md)
+identifies release commit `cd50b84773c2bdbf7a067a497954bb6d46cdb81b` and
+matches all 16 JD+ 3.9.0 JARs to Maven Central checksums. The runtime
+manifest pins the artifacts. Exact source revisions for the installed
+rjd3 wrappers remain unresolved.
 
-## Scope and responsibilities
+## Original scope and responsibilities
 
-All published constructor templates and specification blocks remain in the
-candidate replacement scope. No setting is silently removed to make a native
-prototype appear complete. The CSV's `not_implemented` state means no native
-implementation has been qualified; per-method applicability and option
-combinations still require validation.
+All published constructor templates and specification blocks were candidates
+for replacement. The CSV's `not_implemented` entries describe this initial
+inventory. Each method and combination of options requires qualification.
 
 | Area | Required work | Responsible role |
 | --- | --- | --- |
@@ -72,11 +72,9 @@ intermediate tables including d8/d10, selected filters, SEATS components, and
 report diagnostic p-values. Item 18's raw field schema captures observed shapes;
 item 17 must map every actual consumer into the normalized contract.
 
-The initial native slice is explicit fixed-transform/fixed-order fitting and
-then X-11. It cannot implement the current `rsa3` defaults before automatic
-selection is complete. Both methods and all mandatory capabilities must be
-qualified before the Java-free replacement is declared complete. Native mode
-must reject unsupported requests before fitting; there is no silent fallback.
+The first fitting work covered explicit transformations, fixed orders and
+X-11. Both X-13 and TRAMO/SEATS now support automatic RSA3. Unsupported
+requests must still produce an explicit refusal.
 
 ## Authorship and unresolved gates
 
@@ -93,7 +91,6 @@ library's licensing too. A future independent implementation must also record
 algorithm references and authorship. A source SHA must not be invented from a
 matching version number.
 
-Remaining item 16 gates are the audited source/artifact correspondence,
-licensing choice for the numerical implementation, and review of per-method
-option/support commitments. The inventory and artifact pin are implemented;
-these review decisions have not been represented as completed automatically.
+See the [provenance record](NATIVE_PROVENANCE.md) for the release evidence
+and remaining distribution review. The inventory alone cannot establish
+support for individual combinations of options.

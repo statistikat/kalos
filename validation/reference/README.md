@@ -11,7 +11,7 @@ slice.
 
 ## Captured baseline
 
-The committed corpus in `inst/tinytest/fixtures/backend/` contains:
+The committed corpus in `validation/fixtures/backend/` contains:
 
 - 12 fits: X-13 and TRAMO/SEATS, monthly and quarterly, fixed-order `rsa0`,
   fixed-order with a manually specified AO, and automatic `rsa3`.
@@ -37,30 +37,24 @@ they are not in the captured seasonal-adjustment JVM classpath.
 
 The previously researched upstream
 [`15f1821fa71a949f842a5891e7cd68c83187f76d`](https://github.com/jdemetra/jdplus-main/commit/15f1821fa71a949f842a5891e7cd68c83187f76d)
-is **3.9.1-SNAPSHOT**, not the oracle's claimed source. The captured wrapper and
-Maven metadata do not establish a Java source SHA. The manifest records this
-as unresolved rather than inventing a correspondence. Artifact hashes pin
-what was run; mapping those artifacts to an audited source revision remains
-necessary before a source-based algorithm port.
+is **3.9.1-SNAPSHOT**. The [provenance record](NATIVE_PROVENANCE.md)
+identifies the JD+ 3.9.0 release commit and matches the 16 JD+ JARs to
+published checksums. The exact installed wrapper revisions remain unresolved.
 
 ## Commands
 
-From the repository root:
+Run the read-only checks from the Kalos repository root.
 
 ```sh
 # Integrity, schema and comparator-corruption checks; does not load Java/rjd3.
-Rscript tools/reference/verify.R
+Rscript validation/reference/verify.R
 
 # Replay all 12 fits against the pinned packages/JARs/R/JVM.
-Rscript tools/reference/verify.R --live
-
-# Regenerate with the same pinned runtime/artifacts.
-Rscript tools/reference/generate.R
-
-# Intentionally replace the reference baseline after reviewing version drift.
-Rscript tools/reference/generate.R --refresh-reference
+Rscript validation/reference/verify.R --live
 ```
 
+The historical fixtures are immutable. Run `Rscript validation/reference/generate.R`
+only in an isolated checkout for a separate experiment.
 `inventory.R` is an initial-inventory command only. When a corpus already exists,
 it stops before changing artifacts and directs you to `generate.R`; even
 `inventory.R --refresh-reference` cannot replace the oracle metadata while
@@ -74,16 +68,14 @@ were not loaded. None of these scripts changes the user's R library.
 
 Do not use `--refresh-reference` just to make a discrepancy disappear. Review
 package/JAR version changes, input/spec changes, changed selected models and
-numerical differences. Commit the relevant manifest, fixture, schema and
-checksum changes together. Generated data are versioned artifacts, not test
-outputs that can be silently overwritten during ordinary package checks.
+numerical differences. Keep new evidence separate from the migrated corpus.
 
 ## Comparing a candidate result
 
 ```r
-source("tools/reference/compare.R")
-f <- readRDS("inst/tinytest/fixtures/backend/x13-12-fixed.rds")
-tolerance <- read.csv("inst/tinytest/fixtures/backend/field-tolerances.csv")
+source("validation/reference/compare.R")
+f <- readRDS("validation/fixtures/backend/x13-12-fixed.rds")
+tolerance <- read.csv("validation/fixtures/backend/field-tolerances.csv")
 issues <- compare_reference(candidate_result, f$raw_result, tolerance)
 stopifnot(nrow(issues) == 0L)
 ```
@@ -110,7 +102,7 @@ explicitly reviewed threshold cases. Fine-grained central/endpoint/forecast
 error summaries and selection traces must be added with the corresponding
 native kernels.
 
-## Scope decisions and ownership
+## Original scope decisions and ownership
 
 | Capability | Inventory/reference coverage | Next implementation owner/work |
 | --- | --- | --- |
@@ -125,8 +117,8 @@ native kernels.
 | Platform and native correctness | Captured macOS arm64 oracle; no native parity claim | Build/validation owner: items 14/19/26 and independent statistical sign-off |
 
 A native setting remains unsupported until its numerical and product fixtures
-pass. The inventory's `native_status = not_implemented` is intentional. It
-must evolve with the code, not be interpreted as a subset to silently disable.
+pass. The inventory's `native_status = not_implemented` describes the original
+capture. See the [contracts](../../docs/contracts/) for current scope.
 `specification-options.csv` records observed setter formals, not proof that
 every parameter is accepted by both methods or every combination is valid.
 
@@ -142,8 +134,7 @@ Persephone code declares MIT. This inventory does not authorize copying or
 translating EUPL source under MIT. Before implementing source-derived numerical
 code, record its source revision, applicable notices and distribution terms;
 review Rcpp/numerical-library licensing as part of the build choice. Independent
-algorithm authorship also needs recorded references/provenance. The source
-mapping/licensing decision and full support-matrix review remain item 16 gates.
+algorithm authorship also needs recorded references and provenance.
 
 The corpus is intentionally small. It does not yet cover missing values,
 LS/TC, fixed coefficients, full external contexts, benchmarking, unusual modes,
@@ -167,11 +158,11 @@ specifications, public JD+ diffuse likelihood quantities and independent
 probability identities. They make no writes or changes to the corpus:
 
 ```sh
-Rscript tools/reference/verify-diffuse.R
+Rscript validation/reference/verify-diffuse.R
 # Compare an installed native development package with the pinned oracle.
-Rscript tools/reference/verify-diffuse.R --native --second-order
+Rscript validation/reference/verify-diffuse.R --native --second-order
 # Or use an already compiled source tree without rebuilding it.
-Rscript tools/reference/verify-diffuse.R --native --source --second-order
+Rscript validation/reference/verify-diffuse.R --native --source --second-order
 ```
 
 The additional second-order lane reports accepted cases separately from a
@@ -186,14 +177,15 @@ with independent Gaussian minima and future-context invariants. It preserves
 the existing corpus and tolerance manifest:
 
 ```sh
-Rscript tools/reference/verify-arma-fits.R
-Rscript tools/reference/verify-arma-fits.R --source
-Rscript tools/reference/verify-arma-fits.R --no-timing
+Rscript validation/reference/verify-arma-fits.R
+Rscript validation/reference/verify-arma-fits.R --source
+Rscript validation/reference/verify-arma-fits.R --no-timing
 ```
 
 The mandatory native suite runs the independent cases without Java. Structural
-parameter redundancy is assessed separately from convergence; finite-sample
-information and estimated-parameter uncertainty remain open.
+parameter redundancy is assessed separately from convergence. See the
+[information](arma-information-notes.md) and [joint uncertainty](joint-information-notes.md)
+comparisons for separate checks of inference.
 
 The comparison now reports repeated elapsed times for the same 64 cases through
 all three APIs, both prepared fit calls and setup plus fitting. Startup and warm-up
