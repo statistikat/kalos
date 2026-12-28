@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Return the SEATS seasonal variance, irregular variance and seasonal–irregular
+  cross-correlation tests in `seats_extract_wk_result::wk_diagnostics`. Rebuild
+  C++ consumers and bindings for the extended result structure.
+
 - Check the analytic score near either unit root when finite differences
   fail for a complete zero-mean AR(1) without regressors. The original
   gradient accuracy and optimization budgets still apply.

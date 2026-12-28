@@ -153,3 +153,23 @@ to match the JVM rows, with the same status/refusal decisions. Standard
 deviations here describe conditional extraction uncertainty. The
 `TwoStepsDecomposition.merge` result has a different set of rows and has its
 own later gate.
+
+## Native WK diagnostics
+
+The extraction result also contains `wk_diagnostics`, independent of the
+historical fact lines. Its three tests correspond to JDemetra+ 3.9.0
+`SeatsTests`, `WienerKolmogorovDiagnostics` and `BartlettApproximation`.
+Each exposes the sample size, estimate, theoretical value, standard error
+and two-sided normal p-value. Use the initial, in-sample, model-scale
+components and the effective SEATS innovation standard deviation. Forecasts,
+backcasts and bias-corrected product finals do not enter these tests.
+
+Apply the unit-root filter of each final stationary WK estimator and
+center each filtered sample independently. Scale its sample second moment
+by the innovation variance. The correlation uses the end-aligned overlap
+without recentering. Compute the theoretical moments and Bartlett errors
+from the estimator filters, truncating unbounded tails at 1,000 lags.
+A present zero-energy component yields an undefined sample correlation
+and a zero p-value, as in JD+. Absent components give `unavailable` tests.
+A failed diagnostic calculation is reported as `numerical_failure` and
+leaves the decomposition and independent tests usable.
