@@ -901,10 +901,14 @@ TramoFitSpec prepare_stock_template(const std::vector<double>& series, int start
                                       const TramoFitControl* control = nullptr,
                                       const std::vector<int>& interpolated = {}) {
     const auto& preset = *tramo_template(name);
-    require(series.size() >= 24 && series.size() <= static_cast<std::size_t>(std::numeric_limits<int>::max()) &&
+    // With quarterly airline differencing, 22 observations leave 17
+    // residuals for the 16-lag independence test.
+    const std::size_t minimum = period == 4 ? 22 : 24;
+    require(series.size() >= minimum && series.size() <= static_cast<std::size_t>(std::numeric_limits<int>::max()) &&
             ((control && control->allow_endpoint_gaps) || (std::isfinite(series.front()) && std::isfinite(series.back()))) &&
             std::none_of(series.begin(), series.end(), [](double v) { return std::isinf(v); }),
-            std::string(name) + " requires at least 24 monthly or quarterly observations and finite endpoints");
+            std::string(name) + " requires at least " + std::to_string(minimum) +
+            (period == 4 ? " quarterly" : " monthly") + " observations and finite endpoints");
     tramo_build_request build;
     build.annual_frequency = period;
     build.values = series;
