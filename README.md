@@ -14,6 +14,12 @@ Both monthly and quarterly series can use the following workflows.
   preprocessing, decomposition and restoration of deterministic effects.
   The R and Python bindings expose RSA0 through RSA5 and RSAfull.
 
+Use `X13AutomaticRequest` or `TramoFitControl` for estimation spans,
+fixed orders or coefficients, outlier settings and calendar effects.
+Regression models can estimate internal missing observations and external
+regressors jointly. The original observation calendar is retained when
+the estimation window is shorter than the series.
+
 Check the fit status before using results. The [contracts](docs/contracts/)
 record the supported options and numerical limits for each stage.
 

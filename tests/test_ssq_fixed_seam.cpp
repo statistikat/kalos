@@ -2,7 +2,7 @@
 // widening, M9-H qualified): unit pins for detail::SsqFixedSeam branch-by-branch
 // against the pinned jdplus 3.9.0 SarimaFixedMapping/SarimaMapping bytecode
 // (expand fixed-clone, checkBoundaries at limit 1, validate = checkBoundaries
-// then per-block stabilize(..., 0.99) for fully free blocks / fstabilize for
+// then per-block stabilize (AR 0.99, MA 1.0) for fully free blocks / fstabilize for
 // blocks carrying fixed entries), plus the reduced-index vs full-slot threading
 // regression the qualification recorded as its own defect class (M9-H report
 // §7.4: the prototype differenced probe[j] instead of probe[seam->free()[j]],
@@ -24,7 +24,7 @@
 // included); checkBoundaries runs FilterUtility.checkRoots per block at limit
 // 1 (trailing zeros trimmed, the degree-1/2 closed forms decide every vector
 // used here); validate first checks boundaries, then per SarimaOrders block
-// stabilizes: fully free blocks through the pinned stabilize(..., 0.99) (the
+// stabilizes: fully free blocks through stabilize (AR 0.99, MA 1.0, with the
 // single-coefficient +-limit pull inside 1 +- 0.01 and the 1/v inversion, the
 // multi-coefficient root inversion left to the qualified SarimaMapping2
 // witness), blocks with fixed entries through fstabilize (per free slot:
@@ -126,10 +126,10 @@ void test_check_boundaries() {
 // --- validate: checkBoundaries, then stabilize / fstabilize ----------------
 
 void test_validate_fully_free() {
-    // Single fully free MA coefficient: validate short-circuits on stable
+    // Single fully free AR coefficient: validate short-circuits on stable
     // vectors (checkBoundaries first), so the 0.99 stabilization only sees
     // unstable candidates (SarimaSsqDomain::check_boundaries at limit 1).
-    const SarimaSsqDomain domain(0, 0, 1, 0);
+    const SarimaSsqDomain domain(1, 0, 0, 0);
     const SsqFixedSeam seam(domain, {0}, {0.0}); // fully-free mask (all zero)
     auto x = std::vector<double>{0.5};
     assert(seam.validate(x) == SsqParamValidation::Valid);
@@ -158,6 +158,19 @@ void test_validate_fully_free() {
     x = {-1.02};
     assert(seam.validate(x) == SsqParamValidation::Changed);
     assert(x[0] == -1.0 / 1.02);
+    // SarimaFixedMapping.validate uses a unit limit for the two MA
+    // blocks. In particular a candidate just past -1 is inverted, even
+    // when the AR terms in the same model use the 0.99 clamp.
+    const SarimaSsqDomain mixed(1, 1, 1, 1);
+    const SsqFixedSeam mixed_seam(mixed, {0, 0, 0, 0}, {0., 0., 0., 0.});
+    auto near = std::vector<double>{1.005, -1.005, 1.005, -1.005};
+    assert(mixed_seam.validate(near) == SsqParamValidation::Changed);
+    assert(near[0] == 0.99 && near[1] == -0.99);
+    assert(near[2] == 1.0 / 1.005 && near[3] == -1.0 / 1.005);
+    const SsqFixedSeam fixed_ar(mixed, {1, 0, 0, 0}, {0.25, 0., 0., 0.});
+    near = fixed_ar.expand({0.2, 1., -1.});
+    assert(fixed_ar.validate(near) == SsqParamValidation::Valid);
+    assert(near[0] == 0.25 && near[2] == 1. && near[3] == -1.);
     // The multi-coefficient root-inversion branch (qualified z-root
     // recurrence, shared with SarimaMapping2::stabilize_block): the contract
     // is Changed plus stability; the bit-level trajectory of this branch is
@@ -166,6 +179,11 @@ void test_validate_fully_free() {
     const SsqFixedSeam free2(two, {0, 0}, {0.0, 0.0});
     auto both = std::vector<double>{1.5, 0.5};
     assert(!free2.check_boundaries(both)); // |a| < 1 + b fails at 1.5
+    // At exactly one, the MA root remains untouched. Just outside,
+    // the unstable root is inverted and the resulting model is stable.
+    assert(free2.validate(both) == SsqParamValidation::Valid);
+    assert(both[0] == 1.5 && both[1] == 0.5);
+    both = {1.6, 0.5};
     assert(free2.validate(both) == SsqParamValidation::Changed);
     assert(free2.check_boundaries(both));
     std::printf("  validate fully-free: ok\n");
@@ -204,7 +222,7 @@ void test_validate_fstabilize() {
         assert(full[0] == 2.0 && full[1] == -0.5);
     }
     { // Both branches in one call: the fixed-entry MA block goes through
-      // fstabilize, the fully free seasonal block through stabilize(0.99).
+      // fstabilize, the fully free seasonal MA block through stabilize(1.0).
         const SarimaSsqDomain both(0, 0, 2, 1);
         const SsqFixedSeam seam(both, {1, 0, 0}, {0.9, 0.0, 0.0});
         auto full = seam.expand({-0.9, 1.4});

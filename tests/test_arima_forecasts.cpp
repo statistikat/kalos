@@ -142,5 +142,29 @@ int main() {
               1e-9);
         check("m4_true_mean_b", {b.mean}, {0.03547488125313336}, 1e-8);
     }
+    // Both MA factors nearly vanish at B=1. Mean correction adds a
+    // further (1-B). Repeat the fixed input to expose the effect of small
+    // initialization errors over a longer run. Values captured with
+    // ExactArimaForecasts.prepare(model, true) on this 180-month series.
+    {
+        std::vector<double> data;
+        for (int i = 0; i < 3; ++i)
+            data.insert(data.end(), r.begin(), r.end());
+        kalos::ArimaForecastModel model;
+        model.period = 12;
+        model.p = 3; model.q = 1; model.bd = 1; model.bq = 1;
+        model.phi = {0.36298229793493292, 0.80596792294330832, 0.55047319291621122};
+        model.theta = {-0.9999967307278298};
+        model.btheta = {-0.99999408874694584};
+        model.mean_correction = true;
+        const auto got = kalos::arima_forecasts(model, data, 3, 6);
+        assert(got.status == "available");
+        check("near_unit_ma_f", got.forecasts,
+              {-25.764117752232718, 12.570507486567806, 21.411618989731895,
+               3.9973522787916664, -17.868109360351504, -0.588197683340205}, 1e-9);
+        check("near_unit_ma_b", got.backcasts,
+              {-18.234392393858332, -7.697856413750392, 33.568302892283924}, 1e-9);
+        check("near_unit_ma_mean", {got.mean}, {-0.00950890073797872}, 1e-8);
+    }
     return 0;
 }

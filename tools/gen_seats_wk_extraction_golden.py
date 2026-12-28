@@ -13,8 +13,7 @@ the three SeatsResults domains (dom actual|backcast|forecast) and the init /
 final decomposition rows in the fixed (ComponentType x ComponentInformation)
 enumeration.
 
-The three refused requests cover Kalman smoothing and zero innovation
-variance. The other 33 cases retain their captured outcomes,
+The zero-variance request is refused. The other 35 cases retain their captured outcomes,
 including a successful monthly airline retry and the degenerate fixMa error.
 
 Out of scope and NOT emitted (see the contract): the case/toolkit/v.*/model/
@@ -31,18 +30,9 @@ FACT_KEYS = ("status", "dom", "init", "final")
 
 REASON_FREQ = ("seats_extract_wk: annual frequency %d is outside the D11 "
                "monthly-first envelope")
-REASON_KALMAN = ("seats_extract_wk: components_method KalmanSmoother is "
-                 "outside the D1 envelope (the Kalman estimator is not "
-                 "ported)")
 REASON_VAR0 = ("seats_extract_wk: innovation variance 0 selects the JVM "
                "ConcentratedLikelihood variance path (outside the ported "
                "domain)")
-REASON_NOISY = ("seats_extract_wk: Noisy approximation mode is outside the "
-                "D6 envelope")
-REASON_APPROX = ("seats_extract_wk: approximation_required decision is "
-                 "outside the qualified monthly retry envelope")
-
-
 def cstr(s):
     out = ['"']
     for ch in s:
@@ -59,24 +49,11 @@ def cstr(s):
     return "".join(out)
 
 
-def refusal_reason(c, var, mean, orders):
-    """The unit's check order (seats_extract_wk): frequency, method,
-    variance, Noisy mode, approximation_required."""
+def refusal_reason(c, var):
     if int(c["freq"]) not in (4, 12):
         return REASON_FREQ % int(c["freq"])
-    if c["method"] == "KalmanSmoother":
-        return REASON_KALMAN
     if var == 0.0:
         return REASON_VAR0
-    if c["mode"] == "Noisy":
-        return REASON_NOISY
-    p, d, q, bp, bd, _ = orders
-    airline = (p, d, bp, bd) == (0, 1, 0, 1) and q <= 1
-    seasonal_refit = orders == (2, 1, 0, 1, 1, 0) and not mean
-    if c["ddecompose"] == "null" and c["mode"] != "None" and not (airline or seasonal_refit):
-        # mode None + null decomposition is the kernel's SeatsException
-        # status row (mirrored), not a refusal.
-        return REASON_APPROX
     return ""
 
 
@@ -87,7 +64,7 @@ def main(corpus_dir, dst):
             cases[r["id"]] = r
             order.append(r["id"])
     req, values = {i: [] for i in order}, {}
-    var, mean = {}, {}
+    var = {}
     with open(os.path.join(corpus_dir, "inputs.csv")) as f:
         for r in csv.DictReader(f):
             ln = r["line"]
@@ -95,19 +72,15 @@ def main(corpus_dir, dst):
                 req[r["id"]].append(ln)
                 if ln.startswith("req log "):
                     var[r["id"]] = float(ln.split()[6])
-                    mean[r["id"]] = bool(int(ln.split()[4]))
             elif ln.startswith("values "):
                 values[r["id"]] = ln[len("values "):]
-    orders = {}
     facts = {i: [] for i in order}
     with open(os.path.join(corpus_dir, "model-facts.csv")) as f:
         for r in csv.DictReader(f):
-            if r["key"] == "v.orders":
-                orders[r["id"]] = tuple(map(int, r["value"].split()))
             if r["key"] in FACT_KEYS:
                 facts[r["id"]].append(r["key"] + " " + r["value"])
 
-    reason = {cid: refusal_reason(cases[cid], var[cid], mean[cid], orders[cid]) for cid in order}
+    reason = {cid: refusal_reason(cases[cid], var[cid]) for cid in order}
     for cid in order:
         if len(req[cid]) != 7:
             sys.exit("case %s: expected 7 req lines, found %d"
@@ -124,9 +97,8 @@ def main(corpus_dir, dst):
     out.append("// Item 24-C.1 seats-wk-extraction golden: the double-captured JVM corpus")
     out.append("// (validation/evidence/native/seats-wk-extraction) as request echo plus the")
     out.append("// extraction fact grammar (status, the three SeatsResults domains, the init")
-    out.append("// and final decomposition rows). The four envelope refusals (frequency 4, the")
-    out.append("// two KalmanSmoother cases, and innovation variance 0)")
-    out.append("// carry a pinned reason and no facts.")
+    out.append("// and final decomposition rows). The zero innovation variance request")
+    out.append("// carries a pinned reason and no facts.")
     out.append("#ifndef KALOS_TESTS_JVM_SEATS_WK_EXTRACTION_H")
     out.append("#define KALOS_TESTS_JVM_SEATS_WK_EXTRACTION_H")
     out.append("")

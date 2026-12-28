@@ -712,22 +712,28 @@ void negative_probes() {
             fail("negative", "missing candidate snapshot did not fail closed");
         }
     }
-    // (c) quasi-unit-root scans above degree 2 fail closed.
+    // (c) Only the cubic with a positive near-unit root should trigger a refit.
     {
         BatteryCase c = probe_case();
+        for (auto* s : {&c.after_entry, &c.after_pass1, &c.after_ru1, &c.after_su1, &c.after_ru2, &c.after_su2}) {
+            s->mstat.ljung_box_p = 0.5;
+            s->ctlst.tukey_null = s->resl.tukey_null = true;
+            s->ctlst.qs_p = s->resl.qs_p = s->ctlst.np_p = s->resl.np_p = 0.5;
+        }
+        c.after_entry.ftest.pvalue = 0.001;
+        c.after_ru2.bd = 1;
         c.after_pass1.d = 1;
         c.after_pass1.p = 3;
         c.after_pass1.phi = {0.5, 0.3, 0.2};
         c.after_pass1.resid = {1.0, 1.0, 1.0, 1.0};  // var 0 -> |t| = inf
-        bool hit = false;
-        try {
-            decide_tramo_differencing_battery(c);
-        } catch (const std::runtime_error&) {
-            hit = true;
-        }
-        if (!hit) {
-            fail("negative", "degree-3 quasi-unit-root scan did not fail closed");
-        }
+        if (decide_tramo_differencing_battery(c).ru1 != BatteryDecision::Result::Unchanged)
+            fail("cubic", "unexpected quasi-unit root");
+        c.after_pass1.phi = {-0.95, -0.01, 0.0095}; // roots 0.95, -0.1, 0.1
+        c.candidates.emplace_back();
+        c.candidates.back().p = 2;
+        c.candidates.back().d = 2;
+        if (decide_tramo_differencing_battery(c).ru1 != BatteryDecision::Result::Changed)
+            fail("cubic", "positive quasi-unit root not detected");
     }
     // (d) a null SeasonalFTest on the reference model fails closed.
     {

@@ -346,6 +346,19 @@ int main(int argc, char** argv) {
           kalos::length_of_period_description(kalos::calendar_lop::length_of_period))
     fail("desc", "lop LengthOfPeriod");
 
+  // Day 31 is clipped to the month's end. The last month of 2024 Q1
+  // ended on Sunday, the reference day for all six contrasts.
+  const kalos::calendar_domain months{2024, 1, 12, 3};
+  const auto stock = kalos::stock_trading_days(31, months);
+  const auto quarter = kalos::stock_trading_days(31, {2024, 1, 4, 1});
+  ++g_checks;
+  if (stock != kalos::stock_trading_days(0, months)) fail("stock", "last day");
+  for (int j = 0; j < 6; ++j) {
+    ++g_checks;
+    if (stock[j][0] != (j == 2) || stock[j][1] != (j == 3) || stock[j][2] != -1 || quarter[j][0] != -1)
+      fail("stock", "unexpected observation weekday");
+  }
+
   // envelope refusals (fail-closed where the jar refuses or silently leaves
   // an unprobed zero column)
   {
@@ -363,6 +376,7 @@ int main(int argc, char** argv) {
       if (!threw) fail("envelope", std::string("no refusal: ") + what);
     };
     refuse("annual td_count", [&] { kalos::td_count(ann); });
+    refuse("invalid stock day", [&] { kalos::stock_trading_days(-32, monthly); });
     refuse("annual contrast",
            [&] { kalos::trading_days_contrast(kalos::day_clustering::td2, ann); });
     refuse("annual easter", [&] {

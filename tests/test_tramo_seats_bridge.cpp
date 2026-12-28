@@ -5,6 +5,7 @@
 #include "jvm_tramo_fit.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -158,6 +159,43 @@ bool check_rows(const std::vector<seats_component_series>& actual,
     return true;
 }
 
+void controlled_fits(std::vector<double> air) {
+    // AirPassengers, JD+ 3.9.0. Freeze one AO and allow a new one on the
+    // final spike. The older AO must remain present outside the search span.
+    air.at(50) = 550;
+    air.at(140) = 1000;
+    TramoFitControl options;
+    options.orders = TramoOrders{0, 1, 1, 0, 1, 1};
+    options.outliers = {{50, TramoOutlierKind::Ao}};
+    options.detection_begin = 132;
+    auto fit = estimate_tramo_controlled(air, 1949, 1, "TR4", 12, options);
+    assert(!fit.mean && fit.log && fit.variables.size() == 2);
+    assert(fit.variables[0].position == 50 && fit.variables[1].position == 140);
+    assert(std::abs(fit.variables[0].coefficient - 0.863930971349607) < 1e-8);
+    assert(std::abs(fit.variables[1].coefficient - 0.663603255079406) < 1e-8);
+    assert(make_tramo_seats_model(fit).series.size() == air.size());
+
+    options.detection_begin = options.detection_end = 0;
+    options.outliers = {{140, TramoOutlierKind::Ao}, {50, TramoOutlierKind::Ao}};
+    auto frozen = estimate_tramo_controlled(air, 1949, 1, "TR4", 12, options);
+    // Both spikes now enter the initial calendar tests. The working-day,
+    // leap-year and Easter effects become significant.
+    assert(frozen.calendar.coefficients.size() == 3 && frozen.variables.size() == 2);
+    assert(frozen.variables[0].position == 50 && frozen.variables[1].position == 140);
+    assert(std::abs(frozen.variables[0].coefficient - 0.844325236999564) < 1e-8);
+    assert(std::abs(frozen.variables[1].coefficient - 0.665756629061559) < 1e-8);
+
+    options.outliers = {{50, TramoOutlierKind::Tc}};
+    options.tcrate = 0.8;
+    auto tc = estimate_tramo_controlled(air, 1949, 1, "TR1", 12, options);
+    assert(tc.variables.size() == 1 && tc.variables[0].column[51] == 0.8);
+    assert(make_tramo_seats_model(tc).series.size() == air.size());
+    options.outliers.push_back(options.outliers.front());
+    try { (void)estimate_tramo_controlled(air, 1949, 1, "TR1", 12, options); }
+    catch (const std::invalid_argument&) { return; }
+    throw std::runtime_error("duplicate manual TRAMO outlier accepted");
+}
+
 void refusals(const TramoFitResult& fit) {
     auto refuses = [&](auto change) {
         auto bad = fit;
@@ -174,12 +212,12 @@ void refusals(const TramoFitResult& fit) {
     refuses([](auto& f) { f.ls_eff = f.ls_npar; });
     refuses([](auto& f) { f.parameters.pop_back(); });
     if (!fit.variables.empty()) {
-        refuses([](auto& f) { f.variables.front().type = TramoOutlierKind::So; });
+        refuses([](auto& f) { f.variables.front().type = static_cast<TramoOutlierKind>(-1); });
         refuses([](auto& f) {
             f.log = false;
             auto& v = f.variables.front();
             v.type = TramoOutlierKind::Tc;
-            v.tc_rate = 0.8;
+            v.tc_rate = 1.0;
             v.column.clear();
         });
         refuses([](auto& f) { f.variables.front().position = -1; });
@@ -191,6 +229,7 @@ void refusals(const TramoFitResult& fit) {
 int main() {
     const auto cases = read_cases();
     assert(cases.size() == 5);
+    controlled_fits(cases.front().input);
     bool ok = true;
     const auto merges = read_merge_cases(KALOS_MERGE_X64);
     const auto arm_merges = read_merge_cases(KALOS_MERGE_FACTS);

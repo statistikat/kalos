@@ -304,6 +304,26 @@ int main() {
         assert(serial.states==parallel.states);
         assert(!in_parallel_region());
     }
+    {   // Calendar groups use the first period rather than row modulo frequency.
+        std::vector<double> values;
+        for(int i=0;i<10;++i) values.insert(values.end(), {2.,3.,4.,1.});
+        X11Options options;
+        options.calendar_sigma=X11CalendarSigma::all;
+        const auto weights=[&]() {
+            return x11_sigma_weights(series(values),4,2,Policy::legacy,0,0,false,
+                                     1.5,2.5,false,{},options);
+        };
+        assert(equal_dispersion(weights().windows,{1.,2.,3.,4.}));
+        options.calendar_sigma=X11CalendarSigma::select;
+        invalid([&](){weights();});
+        options.sigma_groups={1,1,2,2};
+        const double lo=std::sqrt(2.5), hi=std::sqrt(12.5);
+        assert(equal_dispersion(weights().windows,{lo,lo,hi,hi}));
+        options.calendar_sigma=X11CalendarSigma::signif;
+        assert(weights().calendar_sigma==X11CalendarSigma::all);
+        std::fill(values.begin(),values.end(),1.);
+        assert(weights().calendar_sigma==X11CalendarSigma::none);
+    }
     std::puts("test_x11_sigma ok");
     return 0;
 }

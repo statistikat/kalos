@@ -8,18 +8,15 @@
 // uses) plus the 24-C knobs tail, and the returned fact lines must equal
 // the extraction grammar of model-facts.csv (status, the three SeatsResults
 // domains, the init and final decomposition rows) line for line - key,
-// order and %.17g payload bit-exact.
+// order and %.17g payload bit-exact for Burman, Kalman payloads within 1e-8.
 //
-// Sections: (1) replay the 33 admitted monthly and quarterly requests twice;
-// (2) match the three Kalman-method and zero-variance refusals;
+// Sections: (1) replay the 35 admitted monthly and quarterly requests twice;
+// (2) match the zero-variance refusal;
 // (3) a cross-case audit tying the fact grammar to the cases.csv metadata
 // (the tier classification reproducing from the captured columns, "status
 // ok" <=> three dom rows plus init/final rows, a status error <=> no
 // dom/init/final follow-up, the dom sizes agreeing with the extrapolation
 // counts).
-// Tiering (docs/contracts/seats-wk-extraction-contract.md): every replayed
-// line is bit-tier - the golden was double-captured byte-identical, so a
-// line mismatch is always a mirror divergence.
 #include <kalos/seats_extract_wk.hpp>
 
 #include "../tests/tramo_seats_model_replay.h"
@@ -68,16 +65,9 @@ std::vector<std::string> fields(std::string line) {
 const char* kReasonFreq =
     "seats_extract_wk: annual frequency %d is outside the D11 monthly-first "
     "envelope";
-const char* kReasonKalman =
-    "seats_extract_wk: components_method KalmanSmoother is outside the D1 "
-    "envelope (the Kalman estimator is not ported)";
 const char* kReasonVar0 =
     "seats_extract_wk: innovation variance 0 selects the JVM "
     "ConcentratedLikelihood variance path (outside the ported domain)";
-const char* kReasonApprox =
-    "seats_extract_wk: approximation_required decision is outside the "
-    "qualified monthly retry envelope";
-
 std::string cfmt(const char* fmt, int v) {
   char buf[256];
   std::snprintf(buf, sizeof(buf), fmt, v);
@@ -89,10 +79,8 @@ bool is_fact_key(const std::string& key) {
 }
 
 struct CaseRec {
-  std::string id, start, mode, method, status, ddecompose;
+  std::string id, start, method, status;
   int freq = 12;
-  bool monthly_airline = false;
-  bool seasonal_refit_orders = false;
   std::string refusal_reason;  // "" = replay tier
   std::vector<std::string> req;
   std::string values;
@@ -166,9 +154,7 @@ int main(int argc, char** argv) {
       c.freq = std::atoi(t[2].c_str());
       c.start = t[3];
       c.status = t[5];
-      c.mode = t[7];
       c.method = t[10];
-      c.ddecompose = t[13];
       order.push_back(t[0]);
     }
   }
@@ -198,39 +184,25 @@ int main(int argc, char** argv) {
       if (line.empty()) continue;
       const std::vector<std::string> t = fields(line);
       if (t.size() != 3 || !cases.count(t[0])) continue;
-      if (t[1] == "v.orders") {
-        int p, d, q, bp, bd, bq;
-        std::istringstream values(t[2]);
-        if (!(values >> p >> d >> q >> bp >> bd >> bq)) return 2;
-        cases[t[0]].seasonal_refit_orders = p == 2 && d == 1 && q == 0 && bp == 1 && bd == 1 && bq == 0;
-        cases[t[0]].monthly_airline = p == 0 && d == 1 && q <= 1 && bp == 0 && bd == 1;
-      }
       if (is_fact_key(t[1])) cases[t[0]].facts.push_back(t[1] + " " + t[2]);
     }
   }
 
   // Tier classification, data-driven exactly as the unit gates
-  // (seats_extract_wk): frequency, method, variance, approximation.
+  // (seats_extract_wk): frequency and variance.
   for (const std::string& id : order) {
     CaseRec& c = cases[id];
     double var = 0.0;
-    bool mean = true;
     for (const std::string& ln : c.req) {
       const std::vector<std::string> tk = replay_tsm::tokens(ln);
       if (tk.size() == 7 && tk[1] == "log") {
         var = std::atof(tk[6].c_str());
-        mean = tk[4] == "1";
       }
     }
     if (c.freq != 12 && c.freq != 4)
       c.refusal_reason = cfmt(kReasonFreq, c.freq);
-    else if (c.method == "KalmanSmoother")
-      c.refusal_reason = kReasonKalman;
     else if (var == 0.0)
       c.refusal_reason = kReasonVar0;
-    else if (c.ddecompose == "null" && c.mode != "None" &&
-             !c.monthly_airline && !(c.seasonal_refit_orders && !mean))
-      c.refusal_reason = kReasonApprox;
     if (c.refusal_reason.empty() && c.facts.empty())
       fail(id, "replay tier without fact rows");
   }
@@ -270,15 +242,15 @@ int main(int argc, char** argv) {
       fail(id, std::string("escaped: ") + e.what());
       continue;
     }
-    if (got != c.facts) {
+    if (got.size() != c.facts.size()) {
       fail(id, "fact replay: got " + std::to_string(got.size()) + " lines, " +
                    std::to_string(c.facts.size()) + " expected");
-      for (std::size_t j = 0; j < got.size() && j < c.facts.size(); ++j)
-        if (got[j] != c.facts[j]) {
+    } else {
+      for (std::size_t j = 0; j < got.size(); ++j)
+        if (!replay_tsm::matches_extraction(got[j], c.facts[j], c.method == "KalmanSmoother")) {
           fail(id, "first divergence at line " + std::to_string(j));
           break;
         }
-    } else {
       ++g_checks;
     }
     const std::vector<std::string> again = kalos::seats_extract_wk(r).facts();
