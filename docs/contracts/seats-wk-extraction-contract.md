@@ -35,16 +35,33 @@ auto x = kalos::seats_extract_wk(req);
    envelope` — the frequency must be 4 or 12 and must match the validated
    model period. The start month must identify the first month of a period.
    Quarterly starts therefore use January, April, July or October.
-2. `seats_extract_wk: components_method KalmanSmoother is outside the D1
-   envelope (the Kalman estimator is not ported)` — D1, WK-only.
-3. `seats_extract_wk: innovation variance 0 selects the JVM
+2. `seats_extract_wk: innovation variance 0 selects the JVM
    ConcentratedLikelihood variance path (outside the ported domain)` —
    `SeatsModel.buildDefinedModel` swaps in `ConcentratedLikelihoodComputer.
    DEFAULT` when the spec variance is exactly 0 (the ssq/(dim−nparams)
    estimate needs the full TRAMO likelihood, not ported).
-4. `seats_extract_wk: Noisy approximation mode is outside the D6 envelope`
-   (24-B parity).
-5. `seats_extract_wk: approximation_required decision is outside the qualified monthly retry envelope` for a Legacy retry outside the two fitted-model families described below.
+## Component extraction
+
+By default, SEATS uses Burman filters. Setting `components_method` to
+`kalman_smoother` selects exact diffuse smoothing over the independent
+trend, seasonal and irregular state blocks. A mean correction adds a
+diffuse direction to the trend. Forecasts and backcasts are extensions
+without observations. Standard errors are scaled by the specified innovation
+variance. Only the Kalman component payloads use a numerical tolerance
+(1e-8 absolute in the pinned corpus). Burman retains its binary64 checks.
+
+For integrated models with mean correction, JDemetra+ 3.9.0 can report
+unstable Kalman standard errors near the start of the series when backcasts
+are requested. On AirPassengers with an airline model, MA coefficients
+−0.45 and −0.35, innovation variance 13 and mean correction, the first
+trend standard error changes from 1.80014 with no backcasts to 69.0942
+with 24 backcasts. The native smoother conditions early signals directly
+on the observations. It preserves the no-backcast value across these
+extensions because the backcasts provide no new observations.
+
+If the component spectral minima sum to a negative number, Noisy mode
+adds white noise and factors the adjusted aggregate before extraction.
+Legacy mode retries up to ten decompositions, including the original model.
 
 When a monthly (0,1,q)(0,1,BQ) model with q at most one needs approximation, the toolkit keeps its ordinary MA
 coefficient and chooses a seasonal MA of −0.2 if the negated ordinary coefficient
@@ -107,7 +124,7 @@ OpenJDK 21); 36 cases captured twice with byte-identical csv output under
 `tools/gen_seats_wk_extraction_golden.py` harvests the replayed subset
 (status/dom/init/final rows + request echo + series + start) into
 `tests/jvm_seats_wk_extraction.h`; `test_seats_extract_wk` replays all 36
-cases, including the quarterly case, the three envelope refusals, the
+cases, including the quarterly case, the zero-variance refusal, the
 classical airline retry and the degenerate fixMa MatrixException. CTest also
 runs `verify_seats_wk_extraction` directly against the CSV files.
 
@@ -129,11 +146,7 @@ aborted the run.
 
 ## Open questions / later work
 
-- Other seasonal refits, order reductions and retries that change differencing remain open.
-- The `dom` null branch (`TsDomain.DEFAULT_EMPTY` printing "n 0 start 1970
-  0") is unreachable inside the envelope (corpus: x_kalman context rows).
-- Kalman smoothing (D1), Noisy mode (D6) and the ConcentratedLikelihood variance path stay
-  fail-closed by register decision.
+- Estimating innovation variance directly from a zero-variance request remains unsupported.
 
 ## 24-D extraction result for pipeline assembly
 

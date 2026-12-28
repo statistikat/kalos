@@ -583,7 +583,7 @@ void t01_status_matrix() {
   // complete finite series (and it beats the later status gates)
   {
     kalos::X13AutomaticRequest r = baseline(24);
-    r.input[10] = std::numeric_limits<double>::quiet_NaN();
+    r.input[0] = std::numeric_limits<double>::quiet_NaN();
     r.backcast = 1;
     r.sigma.reset();
     r.use_calendar_detection = true;
@@ -653,55 +653,111 @@ void t01_status_matrix() {
                  "deferred module gate");
     }
   }
-  // automatic_trading_days (stage 1) and use_easter_detection (stage 2) are
-  // no longer refusals: the full-span requests pass the gate (and the
-  // partial-span requests answer through the span gate, not the deferred
-  // gate).
+  // Calendar tests still use all observations when detection is restricted.
+  for (int f = 0; f < 2; ++f) {
+    auto r = baseline(96);
+    r.automatic_trading_days = f == 0;
+    r.use_easter_detection = f == 1;
+    r.outlier_span = std::make_pair(2, 80);
+    check_eq_s(kalos::x13_automatic_fit(r).status, "available",
+               f == 0 ? "trading days with narrowed span" : "Easter with narrowed span");
+  }
   {
-    for (int f = 0; f < 2; ++f) {
-      kalos::X13AutomaticRequest r = baseline(24);
-      if (f == 0) r.automatic_trading_days = true;
-      if (f == 1) r.use_easter_detection = true;
-      r.outlier_span = std::make_pair(0, 20);
-      check_eq_s(kalos::x13_automatic_fit(r).status,
-                 "unsupported:x13 automatic fit spans the full series only",
-                 f == 0 ? "td flag answers via the span gate"
-                        : "easter flag answers via the span gate");
-      r = baseline(24);
-      if (f == 0) r.automatic_trading_days = true;
-      if (f == 1) r.use_easter_detection = true;
-      r.outlier_span = std::make_pair(0, 23);
-      const kalos::X13AutomaticFitResult res = kalos::x13_automatic_fit(r);
-      check(res.status.compare(0, 10, "unsupported") != 0,
-            f == 0 ? "td flag accepted at the gate (full span)"
-                   : "easter flag accepted at the gate (full span)");
+    auto r = shock_request();
+    r.fixed_log = true;
+    r.fixed_orders = std::array<int, 6>{0, 1, 1, 0, 1, 1};
+    r.outlier_span = std::make_pair(49, 95);
+    auto tail = kalos::x13_automatic_fit(r);
+    check_eq_s(tail.status, "available", "bounded outlier detection");
+    for (const auto& v : tail.variables)
+      check(v.position >= 49, "no automatic outliers before first eligible date");
+    r.outlier_span = std::make_pair(0, 48);
+    auto first = kalos::x13_automatic_fit(r);
+    check_eq_s(first.status, "available", "early outlier detection");
+    bool found = false;
+    for (const auto& v : first.variables) {
+      check(v.position <= 48, "no automatic outliers after last eligible date");
+      if (v.position == 48 && v.automatic) found = true;
     }
+    check(found, "last eligible period included");
+    r.specified_outliers = {{kalos::OutlierType::Additive, 48}};
+    r.outlier_span = std::make_pair(84, 95);
+    auto manual = kalos::x13_automatic_fit(r);
+    check_eq_s(manual.status, "available", "specified outlier survives restricted detection");
+    check(manual.log && manual.p == 0 && manual.d == 1 && manual.q == 1 &&
+          manual.bp == 0 && manual.bd == 1 && manual.bq == 1, "fixed orders and log");
+    check(!manual.variables.empty() && !manual.variables[0].automatic &&
+          manual.variables[0].position == 48 && manual.variables[0].coefficient > 0,
+          "specified outlier estimated over the full sample");
   }
-  // full-series span only: partial spans refuse, both ends
-  {
-    kalos::X13AutomaticRequest r = baseline(24);
-    r.outlier_span = std::make_pair(2, 23);
-    check_eq_s(kalos::x13_automatic_fit(r).status,
-               "unsupported:x13 automatic fit spans the full series only",
-               "partial span from");
-    r = baseline(24);
-    r.outlier_span = std::make_pair(0, 20);
-    check_eq_s(kalos::x13_automatic_fit(r).status,
-               "unsupported:x13 automatic fit spans the full series only",
-               "partial span to");
+}
+
+// A change confined to the future of a deterministic trend should affect
+// forecasts, with no change to the likelihood or estimation sample.
+void external_columns() {
+  auto r = baseline(96);
+  r.fixed_orders = std::array<int, 6>{0, 1, 1, 0, 1, 1};
+  r.fixed_log = false;
+  r.outliers_used = false;
+  r.forecast = 12;
+  r.backcast = 3;
+  kalos::X13Regressor fixed, estimated;
+  fixed.effect = estimated.effect = kalos::X13Component::trend;
+  fixed.fixed = 0.25;
+  for (int i = 0; i < 111; ++i) {
+    fixed.values.push_back(i % 7 == 1 ? 1. : 0.);
+    estimated.values.push_back(i % 9 == 3 ? 1. : 0.);
   }
-  // the full-series span itself is ACCEPTED at the gate (the run continues;
-  // no assertion on the run's outcome here, only on the gate)
-  {
-    kalos::X13AutomaticRequest r = baseline(24);
-    r.outlier_span = std::make_pair(0, 23);
-    const kalos::X13AutomaticFitResult res = kalos::x13_automatic_fit(r);
-    check(res.status !=
-              "unsupported:x13 automatic fit spans the full series only",
-          "full span accepted");
-    check(res.status == "available" ||
-              res.status.compare(0, 7, "failed:") == 0,
-          "full-span tiny series answers available or failed");
+  r.regressors = {fixed, estimated};
+  const auto fit = kalos::x13_automatic_fit(r);
+  check_eq_s(fit.status, "available", "joint fixed and free regressors");
+  if (fit.status != "available") return;
+  check(fit.regressor_coefficients.size() == 2 && fit.regressor_coefficients.front() == 0.25,
+        "fixed coefficient retained");
+  check(fit.stock_likelihood->regression_covariance.size() == 1, "only estimated columns enter covariance");
+  check_eq_s(kalos::x13_automatic_forecast_errors(fit, 12).status, "available", "joint uncertainty");
+  r.regressors.front().values.back() += 4.;
+  const auto shifted = kalos::x13_automatic_fit(r);
+  check(fit.regressor_coefficients == shifted.regressor_coefficients, "future regressor cannot alter estimates");
+  check(std::fabs(shifted.fit.preadjustment.a1a.back() - fit.fit.preadjustment.a1a.back() - 1.) < 1e-10,
+        "forecast restores future known regression effect");
+  r.regressors.front().values.pop_back();
+  bool rejected = false;
+  try { kalos::x13_automatic_fit(r); } catch (const std::invalid_argument&) { rejected = true; }
+  check(rejected, "incomplete extended design rejected");
+}
+
+// UKgas with fixed orders reaches a regular AR/MA cancellation. At the
+// zero restart a numerical derivative creates a lag-five autocovariance
+// below the Polynomial.ofInternal cutoff. Both calendar routes are pinned
+// to the JDemetra+ 3.9.0 coefficients, including the final LM step.
+void quarterly_cancellation() {
+  const std::vector<double> gas{
+      160.1, 129.7, 84.8, 120.1, 160.1, 124.9, 84.8, 116.9, 169.7,
+      140.9, 89.7, 123.3, 187.3, 144.1, 92.9, 120.1, 176.1, 147.3,
+      89.7, 123.3, 185.7, 155.3, 99.3, 131.3, 200.1, 161.7, 102.5,
+      136.1, 204.9, 176.1, 112.1, 140.9, 227.3, 195.3, 115.3, 142.5,
+      244.9, 214.5, 118.5, 153.7, 244.9, 216.1, 188.9, 142.5, 301,
+      196.9, 136.1, 267.3, 317, 230.5, 152.1, 336.2, 371.4, 240.1,
+      158.5, 355.4, 449.9, 286.6, 179.3, 403.4, 491.5, 321.8, 177.7,
+      409.8, 593.9, 329.8, 176.1, 483.5, 584.3, 395.4, 187.3, 485.1,
+      669.2, 421, 216.1, 509.1, 827.7, 467.5, 209.7, 542.7, 840.5,
+      414.6, 217.7, 670.8, 848.5, 437, 209.7, 701.2, 925.3, 443.4,
+      214.5, 683.6, 917.3, 515.5, 224.1, 694.8, 989.4, 477.1, 233.7,
+      730, 1087, 534.7, 281.8, 787.6, 1163.9, 613.1, 347.4, 782.8,
+  };
+  for (bool calendar : {false, true}) {
+    auto r = kalos::x13_estimated_request(gas, 1960, 1, 4, true, calendar);
+    r.fixed_orders = std::array<int, 6>{1, 1, 1, 0, 1, 1};
+    const auto fit = kalos::x13_automatic_fit(r);
+    check_eq_s(fit.status, "available", "quarterly cancellation fit");
+    if (fit.status != "available") continue;
+    check(bit_equal(fit.coefficients[0].at(0), calendar ? -0.042532527966534915 : -0.050460021201872464),
+          "quarterly AR after cancellation");
+    check(bit_equal(fit.coefficients[1].at(0), calendar ? -0.89604018327714507 : -0.89971267755996476),
+          "quarterly MA after cancellation");
+    check(bit_equal(fit.coefficients[3].at(0), calendar ? 0.0058687242060948266 : -0.017262958571700068),
+          "quarterly seasonal MA after cancellation");
   }
 }
 
@@ -713,6 +769,18 @@ void t02_shape_throws() {
     void (*twist)(kalos::X13AutomaticRequest&);
   };
   static const Probe kProbes[] = {
+      {"negative start", [](kalos::X13AutomaticRequest& r) { r.outlier_span = { -1, 20 }; }},
+      {"span too long", [](kalos::X13AutomaticRequest& r) { r.outlier_span = { 0, 24 }; }},
+      {"reversed span", [](kalos::X13AutomaticRequest& r) { r.outlier_span = { 12, 4 }; }},
+      {"invalid fixed orders", [](kalos::X13AutomaticRequest& r) {
+         r.fixed_orders = std::array<int, 6>{0, 1, 1, 0, 2, 1};
+       }},
+      {"invalid manual outlier", [](kalos::X13AutomaticRequest& r) {
+         r.specified_outliers = {{kalos::OutlierType::Additive, 24}};
+       }},
+      {"duplicate manual outlier", [](kalos::X13AutomaticRequest& r) {
+         r.specified_outliers.assign(2, {kalos::OutlierType::Additive, 10});
+       }},
       {"empty series", [](kalos::X13AutomaticRequest& r) {
          r.input.clear();
        }},
@@ -1175,6 +1243,8 @@ int main() {
   std::fflush(stdout);
   t01_status_matrix();
   t02_shape_throws();
+  quarterly_cancellation();
+  external_columns();
   t03_value_semantics();
   std::printf("== cheap composition shape (~20 s) ==\n");
   std::fflush(stdout);

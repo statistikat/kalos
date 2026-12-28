@@ -13,6 +13,7 @@
 #define KALOS_TESTS_TRAMO_SEATS_MODEL_REPLAY_H
 
 #include <cstdint>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
@@ -344,6 +345,21 @@ inline Summary replay_all(bool verbose) {
     }
   }
   return s;
+}
+
+// Both estimators have exactly the same domain and metadata contract.
+// Kalman smoothing solves the diffuse prefix in a different basis from
+// the JVM, so only its numerical payload is compared within tolerance.
+inline bool matches_extraction(const std::string& actual, const std::string& expected, bool kalman) {
+  if (actual == expected) return true;
+  if (!kalman) return false;
+  const auto pos = expected.find(" vals ");
+  if (pos == std::string::npos || actual.compare(0, pos + 6, expected, 0, pos + 6) != 0) return false;
+  const auto a = tokens(actual.substr(pos + 6)), b = tokens(expected.substr(pos + 6));
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i)
+    if (!(std::abs(std::stod(a[i]) - std::stod(b[i])) < 1e-8)) return false;
+  return true;
 }
 
 }  // namespace replay_tsm

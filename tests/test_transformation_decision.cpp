@@ -321,13 +321,14 @@ int main() {
         kalos::decide_transformation(r, {});
         assert(false);
     } catch (const std::invalid_argument&) {}
-    try {
+    {
         auto r = good;
         r.branch.blocks[1].fixed[0] = 1;
-        kalos::decide_transformation(r, {});
-        assert(false);
-    } catch (const std::invalid_argument& e) {
-        assert(std::string(e.what()).find("fully free SARIMA blocks") != std::string::npos);
+        r.branch.blocks[1].initial[0] = -0.5;
+        const auto chosen = kalos::decide_transformation(r, {});
+        assert(chosen.level.available && chosen.log.available);
+        assert(chosen.level.estimation.coefficients[1][0] == -0.5);
+        assert(chosen.log.estimation.coefficients[1][0] == -0.5);
     }
     try {
         auto r = good;

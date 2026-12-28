@@ -1,9 +1,7 @@
 // Item 24-C.1: replay the 36-case seats-wk-extraction corpus through
-// kalos::seats_extract_wk. Three envelope refusals (two KalmanSmoother
-// requests and zero innovation variance) throw;
-// every other case replays its status/dom/init/final fact lines EXACTLY -
-// line for line, double for double (%.17g round-trips through strtod, so the
-// captured text is the comparison itself).
+// kalos::seats_extract_wk. Zero innovation variance throws. The Burman
+// reference doubles are bit-exact and Kalman payloads use a 1e-8 tolerance.
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -95,7 +93,7 @@ std::vector<double> parse_values(const char* s) {
 std::size_t component_rows = 0, component_values = 0;
 
 void check_components(const golden_swk::Case& c, const std::string& stage,
-                      const std::vector<kalos::seats_component_series>& rows) {
+                      const std::vector<kalos::seats_component_series>& rows, bool kalman) {
   constexpr std::array<const char*, 6> types = {
       "Series", "Trend", "Seasonal", "SeasonallyAdjusted", "Irregular", "CalendarEffect"};
   constexpr std::array<const char*, 6> kinds = {
@@ -127,7 +125,9 @@ void check_components(const golden_swk::Case& c, const std::string& stage,
     std::getline(in, payload);
     const auto expected = parse_values(payload.c_str());
     if (expected.size() != length ||
-        (length && std::memcmp(expected.data(), row.values.data(), length * sizeof(double)))) {
+        (kalman ? !std::equal(expected.begin(), expected.end(), row.values.begin(),
+                             [](double a, double b) { return std::abs(a - b) < 1e-8; })
+                : length && std::memcmp(expected.data(), row.values.data(), length * sizeof(double)))) {
       fail(c.id, stage + " component values differ: " + type + " " + kind);
       return;
     }
@@ -235,8 +235,9 @@ int main(int argc, char** argv) {
       if (result.effective_backcast != 0 || result.effective_forecast != 0)
         fail(c.id, "nonzero effective horizon without an extraction");
     }
-    check_components(c, "init", result.initial_components());
-    check_components(c, "final", result.final_components());
+    const bool kalman = req.components_method == kalos::seats_components_method::kalman_smoother;
+    check_components(c, "init", result.initial_components(), kalman);
+    check_components(c, "final", result.final_components(), kalman);
     if (c.freq == 4) {
       auto misaligned = req;
       misaligned.start_month = 2;
@@ -304,7 +305,7 @@ int main(int argc, char** argv) {
     const std::size_t m = got.size() < c.nfacts ? got.size() : c.nfacts;
     for (std::size_t j = 0; j < m; ++j) {
       ++g_checks;
-      if (got[j] == c.facts[j]) continue;
+      if (replay_tsm::matches_extraction(got[j], c.facts[j], kalman)) continue;
       ++bad;
       if (bad <= 3) {
         std::string w = "fact[" + std::to_string(j) + "]";

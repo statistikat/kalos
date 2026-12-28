@@ -206,6 +206,20 @@ void check_fit(std::size_t columns, bool fixed) {
     assert(!reference.passes.empty() && reference.passes.front().evaluations > 1);
     if (fixed) same(reference.coefficients[0][1], 0.125);
     const int serial_calls = calls;
+    auto inference = r;
+    inference.capture_lm_derivatives = true;
+    const auto reported = kalos::estimate_sarima_fixed(inference);
+    compare(reference, reported);
+    assert(reference.lm_gradient.empty() && reference.lm_curvature.empty());
+    const std::size_t n = fixed ? 4 : 5;
+    assert(reported.lm_gradient.size() == n && reported.lm_curvature.size() == n * n);
+    assert(std::isfinite(reported.lm_objective) && reported.lm_objective > 0.);
+    for (std::size_t j = 0; j < n; ++j) {
+        assert(std::isfinite(reported.lm_gradient[j]));
+        assert(reported.lm_curvature[j * n + j] > 0.);
+        for (std::size_t i = 0; i < j; ++i)
+            same(reported.lm_curvature[j * n + i], reported.lm_curvature[i * n + j]);
+    }
     const auto warm = kalos::optimize_sarima_from(r, reference.coefficients);
     assert(warm.has_landing_point && std::isfinite(warm.log_likelihood));
     for (const char* count : {"2", "5", "3"}) {
