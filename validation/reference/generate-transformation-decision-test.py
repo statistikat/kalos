@@ -180,6 +180,7 @@ kalos::TransformationDecisionRequest request(const Case& c) {
     b.control.corrected_degrees_of_freedom = true;  // Pinned cdf.
     b.control.fast_derivatives = true;              // Pinned fast.
     b.control.starting_point = kalos::EstimationStartingPoint::Multiple;
+    b.control.solver = kalos::EstimationSolver::Bfgs;  // The 21-A/B/C corpus baseline.
     return r;
 }
 
@@ -307,13 +308,14 @@ int main() {
         kalos::decide_transformation(r, {});
         assert(false);
     } catch (const std::invalid_argument&) {}
-    try {
+    {
         auto r = good;
         r.branch.blocks[1].fixed[0] = 1;
-        kalos::decide_transformation(r, {});
-        assert(false);
-    } catch (const std::invalid_argument& e) {
-        assert(std::string(e.what()).find("fully free SARIMA blocks") != std::string::npos);
+        r.branch.blocks[1].initial[0] = -0.5;
+        const auto chosen = kalos::decide_transformation(r, {});
+        assert(chosen.level.available && chosen.log.available);
+        assert(chosen.level.estimation.coefficients[1][0] == -0.5);
+        assert(chosen.log.estimation.coefficients[1][0] == -0.5);
     }
     try {
         auto r = good;
