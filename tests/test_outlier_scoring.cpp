@@ -601,6 +601,7 @@ OutlierScoringRequest fixture_request(const DriverFixture& f) {
     r.base.control.corrected_degrees_of_freedom = true;
     r.base.control.fast_derivatives = true;
     r.base.control.starting_point = kalos::EstimationStartingPoint::Zero;
+    r.base.control.solver = kalos::EstimationSolver::Bfgs;
     r.initial_coefficients = empty_blocks();
     r.types = {OutlierType::Additive};
     r.critical_value = 3.0;
@@ -877,6 +878,7 @@ SarimaEstimationRequest warm_request() {
     r.control.corrected_degrees_of_freedom = true;
     r.control.fast_derivatives = true;
     r.control.starting_point = kalos::EstimationStartingPoint::Zero;
+    r.control.solver = kalos::EstimationSolver::Bfgs;
     return r;
 }
 

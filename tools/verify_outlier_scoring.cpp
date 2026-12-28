@@ -403,6 +403,7 @@ void check_drivers(const std::string& root) {
     base.control.corrected_degrees_of_freedom = true;  // pinned cdf
     base.control.fast_derivatives = true;              // pinned fast
     base.control.starting_point = kalos::EstimationStartingPoint::Multiple;
+    base.control.solver = kalos::EstimationSolver::Bfgs;
     for (std::size_t b = 0; b < 4; ++b)
       request.initial_coefficients[b] = base.blocks[b].initial; // zero placeholders
     for (const int t : ints(i[10]))

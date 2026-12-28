@@ -133,6 +133,7 @@ int main(int argc, char** argv) {
     b.control.corrected_degrees_of_freedom = true;
     b.control.fast_derivatives = true;
     b.control.starting_point = kalos::EstimationStartingPoint::Multiple;
+    b.control.solver = kalos::EstimationSolver::Bfgs;
 
     const auto result = kalos::decide_transformation(request, {});
     ++checks;
