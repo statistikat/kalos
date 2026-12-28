@@ -8,7 +8,7 @@ No frozen fixture or general tolerance was changed.
 `native_arma_information(..., method="tramo_residual")` computes the accurate
 complete-residual Gauss-Newton covariance. Set `covariance="legacy"` and supply
 `legacy_state` to replay a retained working Jacobian and damping in C++.
-The [contract](../native-tests/tramo-information-contract.md) defines the six
+The [contract](../../docs/contracts/tramo-information-contract.md) defines the six
 plain numeric state fields and validation. Both runtime modes are Java-free.
 The existing BFGS optimizer does not generate LM history; replay requires that
 history explicitly and does not claim to reproduce a full legacy fit.
@@ -25,8 +25,8 @@ checks.
 Run:
 
 ```sh
-Rscript tools/reference/verify-tramo-information.R --source
-Rscript tools/reference/verify-tramo-information.R --source --timing --output=/path/to/empty/directory
+Rscript validation/reference/verify-tramo-information.R --source
+Rscript validation/reference/verify-tramo-information.R --source --timing --output=/path/to/empty/directory
 ```
 
 This optional reference tool requires the pinned rjd3/JD+ runtime and a JDK.
@@ -45,7 +45,7 @@ preprocessor even at effectively identical final coefficients. Both differences
 and the replay error against the **observed refit** are reported. This prevents
 misrepresenting a refit's working matrix as the original call's hidden state.
 
-The additive `inst/tinytest/fixtures/native/tramo-legacy-states.R` contains 64
+The additive `validation/fixtures/native/tramo-legacy-states.R` contains 64
 numeric states and their public refit covariance targets, used by mandatory
 Java-free tests. These inputs contain no Java objects and the native function
 accepts no covariance target. Tests also change the damping and verify that the

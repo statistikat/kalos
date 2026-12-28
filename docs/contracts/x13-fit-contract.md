@@ -1,5 +1,11 @@
 # Restricted fixed-model X-13 fit (22c, M3-finale)
 
+The fixed route accepts monthly and quarterly data. Set `frequency` to
+12 or 4, supply one seasonal request per period, and number `first_period`
+from one. The example uses monthly data. The [C++ regression tests](../../tests/test_x13_fit.cpp)
+cover both frequencies. The separate public JVM comparison below uses
+monthly series.
+
 ```cpp
 kalos::X13FitRequest rq;
 rq.input = series; rq.log = false; rq.frequency = 12; rq.first_period = 1;
@@ -101,8 +107,8 @@ non-finite observations, non-positive input under a log model, ragged
 columns, non-finite coefficients, an even or too-short Henderson length, a
 calendar too short for the pinned passes. Estimation (free coefficients,
 outlier detection, automatic model selection), missing-row interpolation,
-length-of-period transforms, `arimadiffreg`/`bty` variables, quarterly and
-other frequencies beyond the qualified selection passes, benchmarking and
+length-of-period transforms, `arimadiffreg`/`bty` variables, frequencies
+outside the monthly and quarterly qualification panels, benchmarking and
 diagnostics all stay outside (scope memo).
 
 ## Qualification

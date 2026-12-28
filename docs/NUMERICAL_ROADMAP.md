@@ -1,20 +1,20 @@
 # Numerical roadmap after the repository split
 
-Kalos owns numerical items 16, 18–25. rkalos owns R conversion and R package
-qualification; Persephone owns application items 6–15, integration item 17,
-product parity 26 and default cutover 27. Item numbers are retained for continuity.
+Kalos supports monthly and quarterly X-13 and TRAMO/SEATS fits, fixed-order
+SARIMA estimation, inference, interpolation and forecasts. See the
+[README](../README.md) for entry points and the [contracts](contracts/)
+for supported specifications and numerical limits. The R and Python
+bindings ship pinned Kalos snapshots. Persephone3 owns application
+behavior and integration with rkalos.
 
-Current delivered numerical scope is through **22b.2**, including all later
-covariance, Java-free legacy, residual, interpolation, forecast, MSR and initial
-X-11 additions. Full fitting remains unavailable. The current concise delivery
-status and next decisions are in [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+## Reading the original plan
 
 The following detailed acceptance plan was transferred from the split baseline.
 References to embedded `src/core`, `tools/reference`, `tools/native-tests` and
-native R helper paths map through `validation/migration/path-map.json`. R-facing
-work now belongs to rkalos; public Persephone behavior still belongs to Persephone.
-The shared-preparation and provider work in the original architecture is now
-implemented in Kalos. Full Python parity is explicitly deferred.
+native R helper paths map through `validation/migration/path-map.json`.
+The original numbering, decisions and qualification panels are preserved.
+Later entries record the outcomes of earlier proposals, including the
+stationary factorization and arithmetic changes in items 30 and 31.
 
 ## C++/Rcpp backend migration
 
@@ -25,9 +25,10 @@ base modules at upstream commit
 [`15f1821fa71a949f842a5891e7cd68c83187f76d`][jd-snapshot]. Its root POM declares
 **3.9.1-SNAPSHOT**. This source snapshot is research evidence, **not the
 numerical reference version**: item 16a pins the installed 3.9.0 wrappers,
-JD+ 3.9.0 artifacts and 20 JAR hashes. Mapping those exact artifacts to an
-audited Java source SHA remains open. Never compare against a moving `develop`
-branch as the oracle.
+JD+ 3.9.0 artifacts and 20 JAR hashes. The [provenance record](../validation/reference/NATIVE_PROVENANCE.md)
+identifies release commit `cd50b84773c2bdbf7a067a497954bb6d46cdb81b` and
+matches all 16 JD+ JARs to published checksums. The installed R wrappers'
+exact source revisions remain unresolved.
 
 The CLI is an application and workspace/batch layer. Its [X-13 plugin][jd-cli-x13]
 depends on base modules; the [R-facing X13 class][jd-r-x13] invokes `X13Kernel`

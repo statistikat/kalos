@@ -1,6 +1,11 @@
 # Fixed-structure estimated-coefficient X-13 templates
 
-Roadmap item 28 covers the stock monthly RSA0, RSA1 and RSA2c presets.
+The [estimated X-13 entry points](../../include/kalos/x13_automatic.hpp)
+`x13_estimated_rsa0_at_frequency`, `x13_estimated_rsa1_at_frequency` and
+`x13_estimated_rsa2c_at_frequency` accept monthly (12) or quarterly (4)
+observations, a start year, a one-based first period and the frequency.
+The shorter function names below select monthly data. Roadmap item 28
+qualified the stock monthly RSA0, RSA1 and RSA2c presets.
 The opening reference uses the three dated input series and pinned JDemetra+
 3.9.0 jars recorded in `validation/evidence/native/x13-refusal-jvm-profiles`.
 The complete public output is in `validation/evidence/native/x13-estimated-templates/templates-x86_64.txt`.

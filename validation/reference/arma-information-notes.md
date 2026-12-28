@@ -1,6 +1,6 @@
 # Fixed-order ARMA information comparison (20c.1a)
 
-Run `Rscript tools/reference/verify-arma-information.R` against an installed
+Run `Rscript validation/reference/verify-arma-information.R` against an installed
 package, or add `--source` for the compiled development tree. The script requires
 the existing pinned R 4.5.2, rjd3/JD+ 3.9.0 wrappers, JVM and all JAR hashes.
 Frozen original and extended fixtures are never regenerated. It shares public
@@ -16,7 +16,7 @@ observed information and multiplies by `n/(n-r-k)`. Both omit fixed directions;
 `r` and `k` count free regression and ARMA coefficients. Likelihood parameter
 counts additionally include the scale. Neither covariance comes from BFGS.
 The full derivative, coordinate and availability rules are in the
-[native contract](../native-tests/arma-information-contract.md).
+[native contract](../../docs/contracts/arma-information-contract.md).
 
 The **X-13** public preprocessing outputs support the conditional convention.
 This conclusion comes from mathematical alternatives tested against public

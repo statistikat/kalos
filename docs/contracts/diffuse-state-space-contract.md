@@ -333,20 +333,15 @@ canonical history design to verify diffuse determinants independently of both
 floating polynomial QR and filtering. Across 48 length-90/180/360 designs, the
 maximum determinant discrepancy is `5.15e-14`.
 Pinned direct JD+ comparisons are recorded separately in
-[the reference notes](../reference/diffuse-notes.md).
+[the reference notes](../../validation/reference/diffuse-notes.md).
 
-The optional script `tools/native-tests/verify-diffuse-kfas.R` uses only public
-KFAS model/filter/likelihood APIs. It checks fixed and profiled likelihoods,
-scale, counts, innovations, predictions and final state. It requires a separately
-installed KFAS; it neither installs packages nor changes package dependencies:
+The [historical KFAS comparison](verify-diffuse-kfas.R) uses public KFAS
+model, filter and likelihood APIs. It checks fixed and profiled likelihoods,
+scale, counts, innovations, predictions and final state. Its loader targets
+the pre-split Persephone3 package. To replay it with an installed rkalos
+and KFAS, load `.native_diffuse_likelihood` from the rkalos namespace in
+place of the original Persephone3 lookup.
 
-```sh
-PERSEPHONE_KFAS_LIB=/tmp/persephone-diffuse-oracle-lib \
-  Rscript tools/native-tests/verify-diffuse-kfas.R --source
-```
-
-`--source` assumes the current package sources are already compiled. Omit it to
-check an installed package, selected through ordinary R library configuration.
 KFAS 1.6.0 was used during development. Its `SSMcustom` constructor clears diffuse
 flags where finite initial diagonal entries are nonzero, so the optional fixtures
 explicitly verify their retained diffuse matrices and use disjoint initial

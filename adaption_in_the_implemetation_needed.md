@@ -1,7 +1,28 @@
-# Kalos implementation changes needed
+# Kalos implementation review
+
+## Follow-up to the November review
+
+- The [numerical roadmap](docs/NUMERICAL_ROADMAP.md) records the adopted
+  stationary factorization path in item 30 and the arithmetic optimization
+  in item 31. The [external library evaluation](EXTERNAL_LIBRARY_EVALUATION.md)
+  records the subsequent removal of SLICOT.
+- The [implementation record](IMPLEMENTATION_STATUS.md) documents the
+  unavailable-likelihood fix. The [X-13 allocation contract](docs/contracts/x13-allocation-contract.md)
+  covers non-log pseudo-additive restoration and zero trend. The
+  [Persephone3 trading-day tests](https://github.com/statistikat/persephone3/blob/8c50520/inst/tinytest/test-native-td-parity.R#L200-L215)
+  cover the RSA2c case.
+- [TRAMO covariance](docs/contracts/tramo-information-contract.md) and
+  [joint regression uncertainty](docs/contracts/regression-information-contract.md)
+  are supported separately. Joint inference requires observed profile-ML
+  ARMA information.
+
+The dated review below records the state of the earlier revisions.
+See the [README](README.md) for current builds and workflows.
+
+## Original review
 
 Reviewed 2026-11-23 on macOS ARM64, based on `ce7da0d`.
-Refreshed 2026-11-27 from Linux qualification lanes; current main `d1db8ae`. All five
+Refreshed 2026-11-27 from Linux qualification lanes at `d1db8ae`. All five
 review items below remain fixed and certified through every subsequent re-pin; the
 historical verification section is retained as recorded.
 
@@ -20,7 +41,7 @@ Current suite state: ctest 97/97 in Release-OpenMP, serial, and sanitizer lanes
 219 core / 112 fixtures / 472 evidence; migration audit 406 files. All external-library
 candidates carry dispositions in [EXTERNAL_LIBRARY_EVALUATION.md](EXTERNAL_LIBRARY_EVALUATION.md).
 
-## Remaining items (2026-11-27)
+## Follow-ups recorded on 2026-11-27
 
 1. **Item 30** (roadmap): k = 0 stationary factorization routing — the worst JVM ratio in
    the frozen corpus (66.7× at m=14); probe-first per its own text.

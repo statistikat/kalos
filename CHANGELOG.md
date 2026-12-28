@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Check the analytic score near either unit root when finite differences
+  fail for a complete zero-mean AR(1) without regressors. The original
+  gradient accuracy and optimization budgets still apply.
+- Correct the automatic X-13 frequency refusal to identify both monthly
+  and quarterly data as supported.
+
 - Pack wide pivoted QR problems by row, score eight independent X-13 outlier
   positions together and statically schedule independent optimizer probes.
   The kernels preserve the order of each floating-point sum.

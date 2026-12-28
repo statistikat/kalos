@@ -7,16 +7,16 @@ SEATS, X-11 or a public native seasonal-adjustment backend.
 
 ## Reproduction and pinning
 
-Run `Rscript tools/reference/verify-diffuse.R` with the reference dependencies
+Run `Rscript validation/reference/verify-diffuse.R` with the reference dependencies
 on `.libPaths()`; for the development library used locally:
 
 ```sh
-R_LIBS=/tmp/persephone3-status-lib Rscript tools/reference/verify-diffuse.R
+R_LIBS=/tmp/persephone3-status-lib Rscript validation/reference/verify-diffuse.R
 ```
 
 The script first verifies the original corpus checksums and the exact recorded
 R version, rjd3 package versions, 20 JAR SHA256 values, JVM/vendor and architecture
-from `inst/tinytest/fixtures/backend/oracle-manifest.R`. It makes no writes. A
+from `validation/fixtures/backend/oracle-manifest.R`. It makes no writes. A
 different oracle fails before evaluation; the script neither regenerates that
 manifest nor modifies the original or extended fixtures or their tolerances.
 
@@ -314,5 +314,5 @@ nonstationary and incomplete observations, as developed in
 The exact diffuse equations used independently in the native core are referenced
 to [Helske (2017), section 2.1 and Appendix A](https://www.jstatsoft.org/article/view/v078i10).
 These mathematical references do not imply copying their package implementations.
-See [the native diffuse contract](../native-tests/diffuse-state-space-contract.md)
+See [the native diffuse contract](../../docs/contracts/diffuse-state-space-contract.md)
 for its explicit supported domain and numerical rejection rules.

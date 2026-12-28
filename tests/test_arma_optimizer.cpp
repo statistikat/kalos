@@ -7,8 +7,71 @@
 #include <stdexcept>
 #include <thread>
 
+namespace {
+// The large level relative to month-to-month changes puts the stationary
+// AR(1) optimum inside one difference step of a unit root. Alternating signs
+// reflects the same likelihood at the negative boundary.
+void check_ar1_boundary(int sign) {
+    using namespace kalos;
+    MaskedSeries x;
+    for (int i = 1; i <= 120; ++i) {
+        x.values.push_back((100+std::sin(i/3.)) * (i%2 ? 1 : sign));
+        x.missing.push_back(0);
+    }
+    const RegressionDesign empty{0, {}, {}, {}};
+    std::array<ArmaParameterBlock,4> blocks{};
+    blocks[0] = {{.2*sign}, {0}};
+    const ArmaParameterMap map(blocks);
+    const auto run = [&](const OptimizerControl& control) {
+        return optimize_arma_objective(x, empty, map, map.initial_coordinates(), 12, 0, 0,
+                                       0, 1e-10, 0, control);
+    };
+    const OptimizerControl defaults;
+    const auto fit = run(defaults);
+    assert(fit.converged && fit.status == "converged_gradient");
+    const auto point = std::static_pointer_cast<const ArmaOptimizationPoint>(fit.final.detail);
+    const long double p = point->objective.parameters.coefficients[0][0];
+    assert(std::abs(p-sign*0.9999973335004856) < 1e-12);
+    // Independent score from the innovations, without the shifted polynomial.
+    const long double initial = x.values[0];
+    const long double variance = (1-p)*(1+p);
+    long double ssq = variance*initial*initial, derivative = -p*initial*initial;
+    for (std::size_t i = 1; i < x.values.size(); ++i) {
+        const auto e = x.values[i]-p*x.values[i-1];
+        ssq += e*e;
+        derivative -= x.values[i-1]*e;
+    }
+    const auto score = (1-map.margin())*(x.values.size()*derivative/ssq+p/variance);
+    assert(std::abs(score) <= defaults.gradient_tolerance);
+    assert(std::abs(fit.gradient[0]-score) < 1e-7);
+    assert(fit.difference_schemes[0] == "analytic_ar1" && fit.difference_steps[0] == 0);
+    assert(fit.trace.back().gradient_bound == std::abs(fit.gradient[0])+fit.gradient_error[0]);
+    assert(fit.trace.back().gradient_bound <= defaults.gradient_tolerance);
+    assert(fit.trace.back().evaluations == fit.evaluations);
+    assert(fit.trace.back().iteration == fit.iterations);
+    assert(fit.trace.back().function_change > 0);
+    assert(evaluate_arma_objective(x, empty, map, point->coordinates, 12, 0, 0).value ==
+           fit.final.value);
+
+    // The failed stencil cannot spend another evaluation or accept another
+    // step when either limit has been reached. Retain the prior objective.
+    auto limited = defaults;
+    limited.max_evaluations = fit.evaluations-1;
+    const auto budget = run(limited);
+    assert(!budget.converged && budget.evaluations == limited.max_evaluations);
+    assert(budget.final.value > fit.final.value);
+    limited = defaults;
+    limited.max_iterations = fit.iterations-1;
+    const auto capped = run(limited);
+    assert(!capped.converged && capped.iterations == limited.max_iterations);
+    assert(capped.final.value == budget.final.value);
+}
+} // namespace
+
 int main() {
     using namespace kalos;
+    check_ar1_boundary(1);
+    check_ar1_boundary(-1);
     const MaskedSeries series{{.2,.6,-.3,.1,-.7,-.3,.1,.7,.6,-.2,-.5,.3},std::vector<std::uint8_t>(12,0)};
     const RegressionDesign empty{0,{},{},{}};
     std::array<ArmaParameterBlock,4> blocks{}; blocks[0]={{0},{0}};

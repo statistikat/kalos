@@ -62,8 +62,8 @@ It contains no external pointers or JVM state and survives serialization.
 random-walk identities, quarterly/monthly windows, missing positions, all
 supported differencing combinations, invalid inputs and serialization. These
 tests run without Java. The optional pinned-reference probe
-[`verify-native-likelihood.R`](../reference/verify-native-likelihood.R) checks
+[`verify-native-likelihood.R`](../../validation/reference/verify-native-likelihood.R) checks
 fixed direct preprocessing fits and selected native windows without changing
 the original reference corpus or its tolerance baselines. Its normalization,
 AR sign bridge and estimation-selector findings are recorded in
-[fixed-likelihood-notes.md](../reference/fixed-likelihood-notes.md).
+[fixed-likelihood-notes.md](../../validation/reference/fixed-likelihood-notes.md).

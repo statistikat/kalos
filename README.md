@@ -3,14 +3,19 @@
 Experimental C++17 time-series engine extracted from Persephone. The core has no
 R, Rcpp, Python or Java dependency. It supports fixed-order SARIMA estimation,
 qualified inference and prediction, and the X-11 selection passes and finals.
-The [restricted fixed X-13 route](docs/contracts/x13-fit-contract.md) uses fixed coefficients and zero horizons.
-[Automatic monthly X-13](docs/contracts/x13-automatic-pipeline-contract.md)
-supports backcasts and forecasts and reports unsupported detection options explicitly.
-[Monthly TRAMO](docs/contracts/tramo-fit-contract.md) requires kernel facts,
-seam witnesses and a final record for automatic identification. Its decomposable fitted models can feed a
-[monthly WK component pipeline](docs/contracts/tramo-seats-bridge-contract.md)
-that restores deterministic effects to the final series. The monthly RSA0
-template also runs directly from the original series via `run_tramo_seats_rsa0`.
+
+Both monthly and quarterly series can use the following workflows.
+
+- [Fixed X-13](docs/contracts/x13-fit-contract.md) uses supplied coefficients
+  and zero horizons. [Estimated X-13](docs/contracts/x13-estimated-templates.md)
+  fits RSA0, RSA1 and RSA2c. [Automatic X-13](docs/contracts/x13-automatic-pipeline-contract.md)
+  supports RSA3, RSA4 and RSA5c with backcasts and forecasts.
+- The [TRAMO/SEATS pipeline](include/kalos/tramo_seats_pipeline.hpp) links
+  preprocessing, decomposition and restoration of deterministic effects.
+  The R and Python bindings expose RSA0 through RSA5 and RSAfull.
+
+Check the fit status before using results. The [contracts](docs/contracts/)
+record the supported options and numerical limits for each stage.
 
 ## Standalone C++ build
 
