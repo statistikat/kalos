@@ -26,27 +26,43 @@ auto x = kalos::seats_extract_wk(req);
 //              EMPTY item prints n 0 with a trailing space after vals.
 ```
 
-## Envelope (fail-closed refusals, pinned messages)
+## Input and innovation variance
 
-`std::invalid_argument` with EXACTLY these reasons (check order shown; the
-24-A validator runs first and its refusals propagate unchanged):
+The frequency must be 4 or 12 and must match the validated model period.
+The start month must identify the first month of a period. Quarterly
+starts therefore use January, April, July or October.
 
-1. `seats_extract_wk: annual frequency %d is outside the D11 monthly-first
-   envelope` — the frequency must be 4 or 12 and must match the validated
-   model period. The start month must identify the first month of a period.
-   Quarterly starts therefore use January, April, July or October.
-2. `seats_extract_wk: innovation variance 0 selects the JVM
-   ConcentratedLikelihood variance path (outside the ported domain)` —
-   `SeatsModel.buildDefinedModel` swaps in `ConcentratedLikelihoodComputer.
-   DEFAULT` when the spec variance is exactly 0 (the ssq/(dim−nparams)
-   estimate needs the full TRAMO likelihood, not ported).
+Supply a finite, nonnegative `innovation_variance`. Positive values specify
+the variance directly. Zero asks SEATS to estimate the variance using the
+supplied SARIMA parameters. This requires at least three years of finite
+observations and positive values for a log transformation.
+
+1. Apply the requested log transformation and regular and seasonal
+   differences. With period `s`, the effective length is `n = N - d - s * bd`.
+2. Evaluate the concentrated likelihood at the original coefficients,
+   before root clipping or dropping zero terms. With mean correction,
+   fit a constant on the differenced series. For seasonal orders above
+   one, use the same sparse polynomials as the JD+ 3.9 decomposition.
+   The declared orders still determine the filter dimension and divisor.
+3. Use `SSQ / (n - p - bp - q - bq)` for the innovation variance. The
+   supplied-model calculation deducts only the AR and MA orders. A
+   replacement model that requires re-estimation uses its own refit
+   degrees of freedom.
+
+Invalid samples, failed likelihoods and nonpositive residual degrees of
+freedom raise `std::invalid_argument`. This last guard rejects a negative
+or infinite variance that JD+ 3.9 can emit for an overparameterized
+supplied model. An exact fit can have zero residual
+sum of squares. Its standard errors are zero and the variance diagnostics
+are unavailable.
+
 ## Component extraction
 
 By default, SEATS uses Burman filters. Setting `components_method` to
 `kalman_smoother` selects exact diffuse smoothing over the independent
 trend, seasonal and irregular state blocks. A mean correction adds a
 diffuse direction to the trend. Forecasts and backcasts are extensions
-without observations. Standard errors are scaled by the specified innovation
+without observations. Standard errors are scaled by the effective innovation
 variance. Only the Kalman component payloads use a numerical tolerance
 (1e-8 absolute in the pinned corpus). Burman retains its binary64 checks.
 
@@ -97,7 +113,9 @@ final follow-up, pinned by the corpus).
 model** (`d model var`, 1.0 on every corpus path): it scales the MA
 polynomial, divides the g numerator, and seeds the LU/ExactFc series model.
 The WK stdev scaling `innovationStdev` is instead
-`Math.sqrt(SeatsModel.getInnovationVariance())` — the spec echo (x_wn: 2.0).
+`Math.sqrt(SeatsModel.getInnovationVariance())`, using the supplied or
+estimated variance. The `x_var0` example estimates 18.268477694585233
+from the 96 observations of series A with a mean correction.
 The bm goldens never separate the two (their model iv is always 1.0), so both
 wiring points are pinned only by this corpus (x_wn, x_seasonal).
 
@@ -124,9 +142,24 @@ OpenJDK 21); 36 cases captured twice with byte-identical csv output under
 `tools/gen_seats_wk_extraction_golden.py` harvests the replayed subset
 (status/dom/init/final rows + request echo + series + start) into
 `tests/jvm_seats_wk_extraction.h`; `test_seats_extract_wk` replays all 36
-cases, including the quarterly case, the zero-variance refusal, the
+cases, including the quarterly case, the zero-variance estimate, the
 classical airline retry and the degenerate fixMa MatrixException. CTest also
 runs `verify_seats_wk_extraction` directly against the CSV files.
+The archived case description for `x_var0` records the former refusal.
+Its original JD+ result rows now participate in both checks.
+
+On Apple silicon with Java 21, set the following options before starting
+R to reproduce the archived SEATS extraction files.
+
+```sh
+export JAVA_TOOL_OPTIONS="-XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_dexp,_dlog,_dcos"
+```
+
+Disabling only the exponential and logarithm intrinsics left differences
+in `x_tpl_zero`, `x_cut_bq2` and `x_fail_airline_nod`. Disabling the cosine
+intrinsic as well reproduced the four archived CSV files byte for byte
+and passed all 144 checks. The broader portable profile that also disables
+`_dpow`, `_dsin` and `_dtan` gave the same result.
 
 Eight boundary requests cover both adjacent floating-point values at 0.36 and
 0.7, an interior value and an absent ordinary MA. Each reproduces the adjusted
@@ -143,10 +176,6 @@ The k.* kernel surface and kevt rows (record-only), the v./model/d/cmp/r
 blocks (owned by the 24-A/24-B units), the `CalendarEffect` columns (never
 present on the ported domain), and every `dom` row when a status error
 aborted the run.
-
-## Open questions / later work
-
-- Estimating innovation variance directly from a zero-variance request remains unsupported.
 
 ## 24-D extraction result for pipeline assembly
 

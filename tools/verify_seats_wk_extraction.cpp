@@ -10,8 +10,9 @@
 // domains, the init and final decomposition rows) line for line - key,
 // order and %.17g payload bit-exact for Burman, Kalman payloads within 1e-8.
 //
-// Sections: (1) replay the 35 admitted monthly and quarterly requests twice;
-// (2) match the zero-variance refusal;
+// Sections: (1) replay the 36 monthly and quarterly requests twice,
+// including the supplied-model variance estimate;
+// (2) check refusals for unsupported frequencies in alternative corpora;
 // (3) a cross-case audit tying the fact grammar to the cases.csv metadata
 // (the tier classification reproducing from the captured columns, "status
 // ok" <=> three dom rows plus init/final rows, a status error <=> no
@@ -65,9 +66,6 @@ std::vector<std::string> fields(std::string line) {
 const char* kReasonFreq =
     "seats_extract_wk: annual frequency %d is outside the D11 monthly-first "
     "envelope";
-const char* kReasonVar0 =
-    "seats_extract_wk: innovation variance 0 selects the JVM "
-    "ConcentratedLikelihood variance path (outside the ported domain)";
 std::string cfmt(const char* fmt, int v) {
   char buf[256];
   std::snprintf(buf, sizeof(buf), fmt, v);
@@ -188,21 +186,11 @@ int main(int argc, char** argv) {
     }
   }
 
-  // Tier classification, data-driven exactly as the unit gates
-  // (seats_extract_wk): frequency and variance.
+  // A zero variance is a request to estimate it. Replay its captured rows.
   for (const std::string& id : order) {
     CaseRec& c = cases[id];
-    double var = 0.0;
-    for (const std::string& ln : c.req) {
-      const std::vector<std::string> tk = replay_tsm::tokens(ln);
-      if (tk.size() == 7 && tk[1] == "log") {
-        var = std::atof(tk[6].c_str());
-      }
-    }
     if (c.freq != 12 && c.freq != 4)
       c.refusal_reason = cfmt(kReasonFreq, c.freq);
-    else if (var == 0.0)
-      c.refusal_reason = kReasonVar0;
     if (c.refusal_reason.empty() && c.facts.empty())
       fail(id, "replay tier without fact rows");
   }

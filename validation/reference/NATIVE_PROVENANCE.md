@@ -41,9 +41,36 @@ It does **not** prove that rebuilding that source produces those exact JAR
 bytes. No reproducible Java build, signed provenance attestation or signature
 verification was performed. The original manifest remains the runtime artifact
 pin. The four non-JD+ JARs in its 20-JAR inventory are outside this 16-artifact
-mapping. Installed rjd3 wrappers have no `RemoteSha`/`RemoteRef` metadata, so
-their exact source-build revisions remain unresolved; current upstream
-development branches are not substituted for their installed versions.
+mapping.
+
+## R reference packages checked on 2026-12-29
+
+The [historical manifest](../fixtures/backend/oracle-manifest.R) records
+rjd3toolkit 3.9.0. The Persephone3 comparisons use 3.9.1. Both sets use the
+same JDemetra+ 3.9.0 JARs. The following SHA256 digests identify the CRAN
+source archives used to check the local reference libraries.
+
+| Archive | SHA256 |
+|---|---|
+| [rjd3jars 0.0.6](https://cran.r-project.org/src/contrib/Archive/rjd3jars/rjd3jars_0.0.6.tar.gz) | `70f2e9c405a1ca1b44cfc3d98816da226096c8198a54e011f0adcd906376d80b` |
+| [rjd3toolkit 3.9.0](https://cran.r-project.org/src/contrib/Archive/rjd3toolkit/rjd3toolkit_3.9.0.tar.gz) | `43cb686d7e94942fb9e0bf1162c6670d1aedd129d295e18656c1f99f4db9c290` |
+| [rjd3toolkit 3.9.1](https://cran.r-project.org/src/contrib/Archive/rjd3toolkit/rjd3toolkit_3.9.1.tar.gz) | `940b77b17433f7f9bd734082a7aaaa2aef57bd86ab9e82ee9b74484fe49a0aa5` |
+| [rjd3x13 3.9.0](https://cran.r-project.org/src/contrib/Archive/rjd3x13/rjd3x13_3.9.0.tar.gz) | `2e0efeb682cc9d59fecea55b71da8504f810204d8b3e90fe22c68c997d257c20` |
+| [rjd3tramoseats 3.9.0](https://cran.r-project.org/src/contrib/Archive/rjd3tramoseats/rjd3tramoseats_3.9.0.tar.gz) | `1c99478aa0c469bfb798aa4fd67b0eb56c91eeed1d3cd2f191b282d4a4ca3832` |
+
+For each package the archive and installed copy agreed on the package
+name, version, repository, packaging date, publication date and `NAMESPACE`
+bytes. All 17 JARs distributed by these four wrappers matched the manifest
+in both installations. The other three JARs in the manifest come from
+rJava. Comparing the parsed formals and bodies of direct top-level R function
+definitions with their installed namespace bindings gave 619 matches on R
+4.5.2 and 624 on R 4.6.2.
+
+The checks establish which source distributions match the tested wrappers.
+Reinstalling a package changes its build metadata. The current 3.9.0 toolkit
+installation has a different `DESCRIPTION` digest from the historical
+capture. CRAN installs lack `RemoteSha` and `RemoteRef`, so the originating
+Git commits remain unverified.
 
 ## Licensing evidence and implementation policy
 

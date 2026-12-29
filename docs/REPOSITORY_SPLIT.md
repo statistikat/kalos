@@ -15,6 +15,8 @@ original-to-filtered maps. All original fixtures and historical reports retain
 their bytes. Active reference commands now use rkalos and Kalos paths, with an
 explicit frozen output-request inventory and separate original capture snapshots.
 The original source repository and branch history remain intact.
+The [archive index](history/README.md) locates files referenced by the
+original notes and numerical reports.
 
 The initial migration excluded registry releases, a default-backend switch
 and a merge into Persephone's default branch. The original plan below
