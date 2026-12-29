@@ -1,5 +1,5 @@
 // Item 24-C.1: replay the 36-case seats-wk-extraction corpus through
-// kalos::seats_extract_wk. Zero innovation variance throws. The Burman
+// kalos::seats_extract_wk. Zero innovation variance selects estimation. The Burman
 // reference doubles are bit-exact and Kalman payloads use a 1e-8 tolerance.
 #include <algorithm>
 #include <array>
@@ -137,6 +137,113 @@ void check_components(const golden_swk::Case& c, const std::string& stage,
   if (index != rows.size()) fail(c.id, stage + " has unexpected component rows");
 }
 
+void check_variance_estimation(const std::vector<double>& series) {
+  using Request = kalos::tramo_seats_model_request;
+  const auto compare = [](const char* id, Request model, double variance) {
+    ++g_checks;
+    const auto automatic = kalos::seats_extract_wk(model);
+    model.innovation_variance = variance;
+    const auto specified = kalos::seats_extract_wk(model);
+    if (automatic.fact("status") != "ok" || automatic.facts() != specified.facts())
+      fail(id, "estimated scale differs from the JD+ innovation variance");
+  };
+  const auto reject = [](Request model, const char* message) {
+    ++g_checks;
+    try {
+      kalos::seats_extract_wk(model);
+    } catch (const std::invalid_argument& e) {
+      if (std::strstr(e.what(), message)) return;
+      fail("invalid variance", e.what());
+      return;
+    }
+    fail("invalid variance", std::string("expected refusal for ") + message);
+  };
+
+  // SeatsWkExtractionProbe with src E, n 96, var 0. The model var row
+  // is recorded before clipping, dropping zero terms or trying a replacement.
+  Request airline;
+  airline.series = series;
+  airline.d = airline.bd = 1;
+  airline.theta = {-0.45};
+  airline.btheta = {-0.35};
+  compare("airline with mean", airline, 51.136886145078100);
+  auto model = airline;
+  model.mean_correction = false;
+  compare("airline without mean", model, 51.204728683391600);
+  model.phi = {-0.34};
+  model.bphi = {0.1};
+  compare("mixed AR and MA", model, 61.010879560578190);
+  model.phi.clear();
+  model.bphi = {-0.1, 0.13};
+  compare("second-order seasonal AR", model, 52.501050928540750);
+  model = airline;
+  model.btheta = {-0.35, -0.15};
+  compare("second-order seasonal MA", model, 74.874918992048790);
+  model = airline;
+  model.theta = {-0.99};
+  compare("before clipping", model, 38.757800678465365);
+  model.theta = {0};
+  compare("before removing a zero coefficient", model, 72.082969705547000);
+  model = airline;
+  model.btheta = {0.8};
+  compare("airline approximation", model, 143.82317990573063);
+  model = airline;
+  model.log = true;
+  compare("log airline", model, 0.014082305813621347);
+  model.frequency = model.period = 4;
+  model.components_method = kalos::seats_components_method::kalman_smoother;
+  compare("quarterly log Kalman", model, 0.024665442382255850);
+  model.series[0] = 0;
+  reject(model, "positive log inputs");
+  model.series = series;
+  model.log = false;
+  model.series.resize(12);
+  compare("quarterly minimum", model, 50.224915669842030);
+  model.d = model.bd = 2;
+  reject(model, "positive residual degrees of freedom");
+  model.theta.push_back(-0.2);
+  reject(model, "positive residual degrees of freedom");
+  model.bd = 3;
+  reject(model, "differencing must leave observations");
+  model.bd = std::numeric_limits<int>::max();
+  reject(model, "differencing must leave observations");
+  model.series.resize(11);
+  reject(model, "three years");
+
+  model = airline;
+  model.series.resize(35);
+  reject(model, "three years");
+  model = airline;
+  model.series[0] = std::numeric_limits<double>::quiet_NaN();
+  reject(model, "finite observations");
+  model = Request{};
+  model.series = series;
+  model.phi = {-1.05};
+  reject(model, "valid likelihood");
+  model = airline;
+  model.innovation_variance = -1;
+  reject(model, "finite and nonnegative");
+  model.innovation_variance = std::numeric_limits<double>::infinity();
+  reject(model, "finite and nonnegative");
+
+  // Zero SSQ is a valid result of profiling. Do not retry estimation or
+  // invent a positive scale for the variance tests.
+  model = airline;
+  model.series.assign(96, 75.);
+  const auto exact = kalos::seats_extract_wk(model);
+  ++g_checks;
+  if (exact.fact("status") != "ok" || exact.wk_diagnostics.seasonal_variance.status != "unavailable")
+    fail("exact fit", "expected a decomposition with unavailable variance diagnostics");
+  bool checked = false;
+  for (const auto& row : exact.initial_components()) {
+    if (row.information != kalos::seats_information::stdev_forecast || row.values.empty()) continue;
+    checked = true;
+    for (double v : row.values)
+      if (v != 0.) fail("exact fit", "nonzero forecast standard error");
+  }
+  if (!checked) fail("exact fit", "missing forecast standard errors");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -178,6 +285,7 @@ int main(int argc, char** argv) {
                                    : kalos::seats_bias_correction::none;
     }
     req.series = parse_values(c.values);
+    if (std::strcmp(c.id, "x_srcE") == 0) check_variance_estimation(req.series);
     {
       const std::vector<std::string> st = replay_tsm::tokens(c.start);
       if (st.size() != 2) {

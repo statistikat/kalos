@@ -1,7 +1,8 @@
 # Automatic-spec X-13 pipeline (21-H, stage Z) — integration contract
 
-The [automatic fit](../../include/kalos/x13_automatic.hpp) accepts complete
-monthly and quarterly series. See the [scope and refusal matrix](#scope-envelope-and-fail-closed-matrix)
+The [automatic fit](../../include/kalos/x13_automatic.hpp) accepts monthly
+and quarterly series, including gaps when preprocessing is enabled.
+See the [scope and refusal matrix](#scope-envelope-and-fail-closed-matrix)
 for the supported inputs. This document records the module order, decisions,
 estimation adapter and original 21-H implementation plan. The historical
 qualification panels below used monthly series. The reference dumps were under
@@ -19,7 +20,7 @@ fixed fit**, additive behind the kind:
 enum class X13FitSpecKind { fixed, automatic }; // default fixed = today
 
 struct X13AutomaticRequest {
-    std::vector<double> input;       // complete, finite
+    std::vector<double> input;       // NaN marks a missing observation
     int frequency = 12;              // monthly (12) or quarterly (4)
     int first_period = 1;
     // ---- decoder-equivalent module state, ALL required request data ----
@@ -141,7 +142,7 @@ sequence and `reference=copyOf(m)` are part of the transcription.
 | 1 | `m.estimate(1e-7)` (kernel rounds, redoEstimation) | `RegSarimaComputer` builder, precision=eps, startingPoint HannanRissanen, default minimizer | `estimate_sarima_fixed`, control {eps=request, feps 1e-4, ml=true, starting_point HannanRissanen, solver **PinnedLevenbergMarquardt** (CI-FDLIBM 2026-11-21: supersedes the Bfgs product default of maintainer-ruling #2 on measured basin evidence — see the CI-FDLIBM section; the solver stays explicitly pinned, the "never implicit" half of the ruling stands)} |
 | 2 | `transformation.process` | `DemetraUtility.processor(true,1e-7)` | inside the 21-B unit (unchanged) |
 | 3 | mean-added estimation (`MeanController`, eps 1e-5) and the ODM `estimateModel` chain (`RegArimaUtility.processor(true,1e-7/1e-5)`) | `GlsSarimaComputer` + LM + HR init | 21-C callback recipe: `estimate_sarima_fixed`/`optimize_sarima_from` + `sarima_regression_likelihood` + `regression_t_statistics` (solver `PinnedLevenbergMarquardt` + HR — the recipe the 21-C sweep qualifies) |
-| 4 | `FinalEstimator.estimate` computer | `RegSarimaComputer` + LM minimizer + Multiple start + `computeExactFinalDerivatives(true)` | adapter row 1 shape **plus the final-information producer — open gap G1 below** |
+| 4 | `FinalEstimator.estimate` computer | `RegSarimaComputer` + LM minimizer + Multiple start + `computeExactFinalDerivatives(true)` | adapter row 1 with the [final-information producer](final-information-contract.md) |
 | 5 | differencing trial fits / ARMA candidate grids | pinned SSR/LM chains | inside the 21-D/21-E/21-F units (unchanged) |
 
 Modelling-state semantics (`RegSarimaModelling`, 12.12): `desc` = {log,
@@ -268,49 +269,53 @@ landed column enters the fitted design after the days-related block
 carries `movingHolidaysTest(1.96)` whenever the easter spec is live, and the
 landing attaches downstream as a `moving_holiday` calendar variable.
 
-Scope: the decoder's TEST_REMOVE shape (a single candidate plus a spec-carried
-easter column in the *initial* description, `X13ModelBuilder.initializeEaster`)
-stays outside the core domain — the flag maps to the TEST_ADD battery; the
-`e1rem` capture is corpus context only. The request exposes no easter *type*:
-the battery is the Gregorian `Easter` computus only, so the JVM's
-`JulianEaster`/`SCEaster` types cannot be requested at all — the I-5
-disposition (julian detection refused, no live caller). Qualification:
-`validation/evidence/native/calendar-detection/easter` (double-captured JVM
-Easter battery + native Tier-1 replays + generated tables); the pin test is
-`tests/test_x13_automatic_easter.cpp`, whose centerpiece replays each captured
-likelihood stream through `jvm_aicc_select_best` — the JVM's answers, including
-the `rsa5c/tdeff` out→in→out round flip, follow from the pinned stream. The
-one re-fire whose decision the full pipeline misses sits on the stage-1
-refine/AMI residual (corpus README), not on the battery.
+The stage 2 qualification covered Gregorian TEST_ADD. The `e1rem` capture
+records the TEST_REMOVE case for context. The current request also accepts
+`initial_easter_duration` for an initial Easter column and `julian_easter`
+for Julian calendar dates. The [evidence](../../validation/evidence/native/calendar-detection/easter/)
+includes two JVM captures, native replays and generated tables.
+The [test](../../tests/test_x13_automatic_easter.cpp) replays each captured
+likelihood stream through `jvm_aicc_select_best` and reproduces the JVM's
+decisions, including the `rsa5c/tdeff` out→in→out sequence. The corpus
+README traces one full-pipeline discrepancy to stage 1 refinement.
 
 ## Scope envelope and fail-closed matrix
 
-Delivered: monthly and quarterly data (frequency 12 or 4), arbitrary integer X-11 backcast/forecast
-horizons (21-H.4 — period counts, negative meaning |h| annual frequencies;
-the nonzero route is specified under "Horizon extension" below); the four
-decomposition
-modes through the pinned forcing; a complete, finite input (missing-value
-interpolation is not part of the automatic description build); outlier
-span = full estimation domain, no exclusions; `transform.function=Auto`
-(the decoder builds the LogLevelModule only in that case); calendar
-and user-variable detection **deferred/fail-closed** (21-I); automatic
-trading-days detection runs (21-I stage 1, "ATD step" below) and so does the
-easter battery in its TEST_ADD/Auto decode shape (21-I stage 2, "Easter step"
-below); `SeasonalityDetector` and the
-`FRegressionTest` joint branch dead in the current jar and fail-closed at
-their unit surfaces; every module scalar required request data (nothing
-promoted — decisions 1-9 stay open per the roadmap ledger).
+The [automatic driver](../../src/x13_automatic.cpp) accepts frequencies 12
+and 4. Supply at least 14 observations, a one-based `first_period` and one
+seasonal request per period. The four decomposition modes follow the
+X-13 mode rules. Use `fixed_log` to choose log or level explicitly, or
+leave it unset for automatic selection.
+
+With preprocessing enabled, the [interpolator](../../src/missing_airline.cpp)
+initializes each internal run of NaNs with the average of its two
+neighbours. Set `allow_endpoint_gaps` to permit NaNs at either end.
+An endpoint gap starts with the nearest observed value. Every missing
+position must lie inside the estimation span.
+
+Both `estimation_span` and `outlier_span` use zero-based, inclusive
+positions in the observed series. An estimation span must cover at least
+14 periods. X-11 still uses the full series. Automatic
+outlier detection searches the intersection of the requested span and the
+estimation sample. An empty intersection disables detection.
+
+Supply explicit regression variables through `regressors`. Their values
+must be finite across the observed series and both extension windows.
+Use `automatic_trading_days` and `use_easter_detection` for the supported
+selection procedures. Only the two general detection flags below trigger
+the historical calendar/user refusal message.
 
 | request | status |
 |---|---|
 | frequency outside {4, 12} | `unsupported:x13 automatic fit monthly or quarterly series only` |
-| missing/non-finite observations | `unsupported:x13 automatic fit requires a complete finite series` |
+| infinite values, gaps without preprocessing, or endpoint gaps without opt-in | `unsupported:x13 automatic fit requires a complete finite series` |
+| gap outside the estimation span or an entirely missing series with endpoint gaps enabled | `std::invalid_argument` |
 | sigma policy unset | `unsupported:x13 fit requires an explicit sigma policy` (shared) |
-| calendar/user detection requested | `unsupported:x13 automatic fit defers calendar/easter/TD/user detection (21-I)` (string kept verbatim from stage 1; the gate itself covers only the calendar/user flags) |
-| `automatic_trading_days` requested | runs the machine (21-I stage 1, "ATD step" below; the narrowed gate) |
-| `use_easter_detection` requested | runs the machine (21-I stage 2, "Easter step" below; the same narrowed gate) |
+| `use_calendar_detection` or `use_user_variables` requested | `unsupported:x13 automatic fit defers calendar/easter/TD/user detection (21-I)` |
+| `automatic_trading_days` requested | runs automatic trading-day selection |
+| `use_easter_detection` requested | runs Easter selection |
 | `easter_durations` empty or outside 1..28, or `easter_estimation_eps` non-positive | `std::invalid_argument` (shape seam, beside the td clustering/eps check) |
-| outlier span narrower than the series | `unsupported:x13 automatic fit spans the full series only` |
+| reversed outlier span or bounds outside the series | `std::invalid_argument` |
 | selection-pass refusal | verbatim `unsupported:<stage>` (fit passthrough) |
 | JVM-throw chain outcomes (kernel `return null`) | `failed:<stage>` with the chain kept |
 
@@ -320,13 +325,15 @@ on whatever the processor retained (the 21-C "available" semantics).
 
 ## Horizon extension (21-H.4)
 
-The X-11 spec horizons are month counts and a negative value means |h|
-annual frequencies, exactly as the pinned `X13AutomaticProcess` reads them;
-the driver normalizes both request fields the same way. The horizons feed
-the downstream composition ONLY — estimation, the decision chain and the
-landing coefficients are horizon-invariant (verified: the horizon captures'
-orders/arma facts are byte-identical to the zero-horizon oracle captures of
-the same series). The composition extension is:
+Positive X-11 forecast and backcast horizons count periods. A negative
+value requests that many years in absolute terms, so `-1` requests 12
+months or four quarters. The driver raises `std::invalid_argument` if
+the extended length exceeds the signed integer index or vector size limit.
+
+The horizons affect the output series. In the comparison cases, model
+orders and ARMA estimates matched the zero-horizon reference byte for
+byte. The steps below describe how the additional periods enter each
+output.
 
 * **preadjust** (`X13PreadjustInput.backcast/forecast`, `arima`): with a
   nonzero horizon the landing SarimaModel point (blocks [ar, ma, sar, sma]
@@ -339,11 +346,10 @@ the same series). The composition extension is:
   and `out` span the extended calendar (n + nb + nf rows) and the outlier
   columns are the zero-ended factory fills over that calendar (the LS/SO
   patterns reach back across the position, the TC ramp runs forward with
-  the pinned 1e-15 write cutoff). The extended det design carries outlier
-  columns only — calendar/easter/TD/user effects stay fail-closed (21-I),
-  so no extended determinant-column extension is needed at this seam.
+  the pinned 1e-15 write cutoff). Selected calendar effects and supplied
+  regression columns also cover the extended series.
 * **X-11**: the selection pass runs on the extended `out` calendar with the
-  shifted first period ((first_period − 1 − nb) mod 12) + 1 and the request
+  shifted first period ((first_period − 1 − nb) mod frequency) + 1 and the request
   horizons passed through; the log-additive fold is untouched.
 * **finals** (`X13RestoreInput.backcast/forecast`): the restored tables are
   fitted to the a1 calendar and `d11a/d12a/d16a/d18a`/`d11b/d12b/d16b/d18b`
@@ -383,17 +389,17 @@ the extended route into every table that rides on `out`/`a1a`.
   the nondeterministic-case removal rule are as specified in the roadmap
   stage-Z entry. No tolerance is ever applied to a decision bit.
 
-## Open seams gating the code slices
+## Original implementation decisions and follow-up
 
-* **G1 (hard gap, blocks the driver): final-information producer.** The
+* **G1. Final-information producer.** The
   FinalEstimator test cascade consumes the `asymptoticCovariance` diagonal
   of the final point (`LLPoint`, exact-final-derivatives path: the
   `NumericalDerivatives` stencil → information → `SymmetricMatrix.inverse`
   — pinned in `cur/NumericalDerivatives.txt`, `cur/LLPoint.txt`,
   `item21h/G2_LLPoint`, `G2_RegArmaProcessor`, `h3_NumericalDerivatives`).
-  No qualified producer exists in the tree (recorded "remaining gap" in
-  the pinning notes; `src/final_information.cpp` was never created). It
-  needs its own JVM golden before the cascade can run natively.
+  The [implementation](../../src/final_information.cpp) now has its own
+  [JVM comparison](../../tools/verify_final_information.cpp) and
+  [regression tests](../../tests/test_final_information.cpp).
 * **G2 (decision recorded, precedent accepts): landing CL-statistics
   producer.** The adapter row-3 composition (`sarima_regression_likelihood`
   + `regression_t_statistics` at the landing) is the 21-C-sweep recipe,
@@ -412,7 +418,7 @@ the extended route into every table that rides on `out`/`a1a`.
   1.5/2.5, calendarSigma None, Henderson 0, horizons 0/0, mode Undefined
   → forced); calendarSigma None is the only qualified value.
 
-## Slice plan (stage Z, remainder) and resume checklist
+## Historical stage Z implementation plan
 
 1. **21-H.0 — final-information unit (G1).** Transcribe the
    NumericalDerivatives stencil + information assembly + pinned inverse
@@ -488,9 +494,9 @@ SECTION 15 carries the probe evidence):
 * **Entry-point gate order** (pinned by the suite): the empty-series
   `invalid_argument` throw first, then the frequency refusal (frequencies
   outside 4 and 12), then the shape throws (`first_period`, one-seasonal-entry-per-
-  period, `size <= 13`, outliers-without-type), then the status gates in
-  order finite-data, explicit-sigma, deferred-modules,
-  full-series-span. A refused request carries an empty chain; a caught
+  period, `size <= 13`, outliers-without-type), then missing-value
+  handling, the finite-data check, explicit sigma and the deferred
+  detection flags. A refused request carries an empty chain. A caught
   machine throw maps to `"failed:<stage>"` with the chain kept plus the
   `"failed"` tail entry.
 * **ML-window bounds (new trap, slice-found).** The JVM
@@ -834,7 +840,5 @@ decision, and no provider in the qualification matrix comes close to
 all-outputs-1-ulp (the qualified provider reproduces the goldens exactly,
 75/75 on both lanes with the RUNPATH-pinned build).
 
-
-Automatic requests normalize negative horizon counts to years of twelve months before estimation. An extended series exceeding the signed integer index range or vector length limit raises `std::invalid_argument`.
 
 The fixed and automatic entry points use the same `X13Kernel.updateSpec` mode rule. An explicit pseudo-additive request survives the log/level decision. Without this request, level fits use additive, and log fits use log-additive if requested and multiplicative otherwise. Two raw non-log automatic fits, with outlier detection disabled and enabled, match the public pseudo-additive X-11 and restored final tables. [Public non-log products](../../validation/evidence/native/x13-nonlog-pseudo/automatic-x86_64.txt)

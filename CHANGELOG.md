@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Estimate the innovation variance in `seats_extract_wk` when the caller
+  supplies zero. The calculation uses the original model coefficients and
+  requires at least three years of observations. See the [SEATS input
+  requirements](docs/contracts/seats-wk-extraction-contract.md#input-and-innovation-variance).
+
 - Return the SEATS seasonal variance, irregular variance and seasonal–irregular
   cross-correlation tests in `seats_extract_wk_result::wk_diagnostics`. Rebuild
   C++ consumers and bindings for the extended result structure.

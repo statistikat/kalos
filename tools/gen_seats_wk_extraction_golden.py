@@ -13,8 +13,8 @@ the three SeatsResults domains (dom actual|backcast|forecast) and the init /
 final decomposition rows in the fixed (ComponentType x ComponentInformation)
 enumeration.
 
-The zero-variance request is refused. The other 35 cases retain their captured outcomes,
-including a successful monthly airline retry and the degenerate fixMa error.
+All 36 cases retain their captured outcomes, including the zero-variance
+request, a successful monthly airline retry and the degenerate fixMa error.
 
 Out of scope and NOT emitted (see the contract): the case/toolkit/v.*/model/
 tpl blocks (24-A scope), the d/cmp/r seam blocks (24-B), the k.* kernel
@@ -30,9 +30,8 @@ FACT_KEYS = ("status", "dom", "init", "final")
 
 REASON_FREQ = ("seats_extract_wk: annual frequency %d is outside the D11 "
                "monthly-first envelope")
-REASON_VAR0 = ("seats_extract_wk: innovation variance 0 selects the JVM "
-               "ConcentratedLikelihood variance path (outside the ported "
-               "domain)")
+
+
 def cstr(s):
     out = ['"']
     for ch in s:
@@ -49,11 +48,9 @@ def cstr(s):
     return "".join(out)
 
 
-def refusal_reason(c, var):
+def refusal_reason(c):
     if int(c["freq"]) not in (4, 12):
         return REASON_FREQ % int(c["freq"])
-    if var == 0.0:
-        return REASON_VAR0
     return ""
 
 
@@ -64,14 +61,11 @@ def main(corpus_dir, dst):
             cases[r["id"]] = r
             order.append(r["id"])
     req, values = {i: [] for i in order}, {}
-    var = {}
     with open(os.path.join(corpus_dir, "inputs.csv")) as f:
         for r in csv.DictReader(f):
             ln = r["line"]
             if ln.startswith("req "):
                 req[r["id"]].append(ln)
-                if ln.startswith("req log "):
-                    var[r["id"]] = float(ln.split()[6])
             elif ln.startswith("values "):
                 values[r["id"]] = ln[len("values "):]
     facts = {i: [] for i in order}
@@ -80,7 +74,7 @@ def main(corpus_dir, dst):
             if r["key"] in FACT_KEYS:
                 facts[r["id"]].append(r["key"] + " " + r["value"])
 
-    reason = {cid: refusal_reason(cases[cid], var[cid]) for cid in order}
+    reason = {cid: refusal_reason(cases[cid]) for cid in order}
     for cid in order:
         if len(req[cid]) != 7:
             sys.exit("case %s: expected 7 req lines, found %d"
