@@ -213,9 +213,31 @@ void check_variance_estimation(const std::vector<double>& series) {
   model = airline;
   model.series.resize(35);
   reject(model, "three years");
+  // Both extractors must validate the observations even when a supplied
+  // scale bypasses the likelihood calculation.
+  for (auto method : {kalos::seats_components_method::burman,
+                      kalos::seats_components_method::kalman_smoother}) {
+    for (double variance : {0., 1.}) {
+      model = airline;
+      model.components_method = method;
+      model.innovation_variance = variance;
+      for (double x : {std::numeric_limits<double>::quiet_NaN(),
+                       std::numeric_limits<double>::infinity(),
+                       -std::numeric_limits<double>::infinity()}) {
+        model.series[12] = x;
+        reject(model, "finite observations");
+      }
+      model.log = true;
+      for (double x : {0., -1.}) {
+        model.series[12] = x;
+        reject(model, "positive log inputs");
+      }
+    }
+  }
   model = airline;
-  model.series[0] = std::numeric_limits<double>::quiet_NaN();
-  reject(model, "finite observations");
+  model.innovation_variance = 1;
+  model.series.clear();
+  reject(model, "empty series");
   model = Request{};
   model.series = series;
   model.phi = {-1.05};

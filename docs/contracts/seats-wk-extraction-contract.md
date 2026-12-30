@@ -32,10 +32,14 @@ The frequency must be 4 or 12 and must match the validated model period.
 The start month must identify the first month of a period. Quarterly
 starts therefore use January, April, July or October.
 
+Supply a nonempty series of finite observations. A log transformation
+requires strictly positive observations. Both Burman and Kalman extraction
+check these inputs before decomposition.
+
 Supply a finite, nonnegative `innovation_variance`. Positive values specify
 the variance directly. Zero asks SEATS to estimate the variance using the
-supplied SARIMA parameters. This requires at least three years of finite
-observations and positive values for a log transformation.
+supplied SARIMA parameters. Estimation requires at least three years of
+observations and positive residual degrees of freedom.
 
 1. Apply the requested log transformation and regular and seasonal
    differences. With period `s`, the effective length is `n = N - d - s * bd`.

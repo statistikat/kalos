@@ -725,13 +725,13 @@ refusal matrix (10 corpus rows + the d6/i10 synthetic rows), the LIVE
 23-A/23-B mirrors with desync throws, the decoded `isFullySpecified`
 `ami()` branch, the F.3 round driver verbatim, the per-seam LIVE 23-C/23-D
 re-runs on the captured entry state under the EVOLVING seasonality context
-(measured tiers 27 live / 54 fact, pinned per case and never forceable),
+(126 live checks and zero recorded fallbacks, pinned per case),
 the differenced-response recompute on the reversed `BackFilter` taps, and
 the D9 regression covariance `V = unscaledCovariance * (ssq/(dim-nx-k))` —
 74/74 captured entries replay bit-exact, the ARMA tail kept on the separate
 `final_information` surface. The witness run loads zero x13 classes. The
 sweep `tools/verify_tramo_fit.cpp` cross-qualifies the raw corpus against
-the golden (584 checks). Shim-invariant (26th ledger cell). See
+the golden (614 checks). Shim-invariant (26th ledger cell). See
 [tramo-fit-contract.md](tramo-fit-contract.md).
 
 ## SEATS Wiener-Kolmogorov extraction mirror
@@ -743,10 +743,10 @@ the golden (584 checks). Shim-invariant (26th ledger cell). See
 (the live `SeatsKernel` extraction machine: `UcarimaModel.compact(2, 2)`,
 `BurmanEstimates`, the `WienerKolmogorovEstimator` initial surface and the
 `DefaultBiasCorrector` final surface, plus the PED sink in the ExactFc
-filter). 28 full runs, 3 mirror-status rows (the mode-None SeatsException
-and two mid-run EcoException prediction-error aborts) and 6 pinned refusals
-(period 4 D11, the two KalmanSmoother cases D1, innovation variance 0, the
-classical airline and the fixMa crash D6); the two-variance split
+filter). All 36 cases replay, including quarterly data, Kalman smoothing,
+zero innovation variance and the classical airline approximation. There
+are 32 successful decompositions and four expected reference errors.
+The two-variance split
 (`ucm.getModel()` var 1 vs the spec-echo stdev) is pinned at x_wn /
 x_seasonal. See [seats-wk-extraction-contract.md](seats-wk-extraction-contract.md).
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Both Burman and Kalman SEATS extraction reject empty series, nonfinite
+  observations and nonpositive log inputs, including when a positive
+  innovation variance is supplied.
+
 - Estimate the innovation variance in `seats_extract_wk` when the caller
   supplies zero. The calculation uses the original model coefficients and
   requires at least three years of observations. See the [SEATS input

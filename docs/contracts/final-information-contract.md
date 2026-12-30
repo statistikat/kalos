@@ -114,7 +114,9 @@ Public surface: `include/kalos/final_information.hpp`
   `detail::pinned_deviances_evaluate` reproduction of the estimator's own
   final ssq at the converged point (8/8), rej rows demand the matching
   rejection (5/5). Tier 3 tallies kernel-vs-node agreement as a
-  diagnostic only (283 agree / 93 drift): the corpus stencil values are
+  diagnostic only. The original run recorded 283 matches and 93 differences.
+  The Apple Silicon OpenBLAS replay on 2026-12-30 recorded 297 matches
+  and 79 differences, with all 266 required checks passing. The corpus stencil values are
   produced by the pinned `RegArmaFunction` path and the kernel's bit
   qualification covers estimator-converged paths, so 1–2 ulp drifts at
   `±sqrt(eps)` stencil nodes of the (0,1,1)(0,1,1)12 rows and a structural
