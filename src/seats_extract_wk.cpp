@@ -715,9 +715,6 @@ void check_variance_sample(const tramo_seats_model_request& model) {
   if (model.series.size() - lost <= model.phi.size() + model.bphi.size() +
                                       model.theta.size() + model.btheta.size())
     throw std::invalid_argument("seats_extract_wk: variance estimation requires positive residual degrees of freedom");
-  for (const auto x : model.series)
-    if (!std::isfinite(x) || (model.log && !(x > 0)))
-      throw std::invalid_argument("seats_extract_wk: variance estimation requires finite observations and positive log inputs");
 }
 
 double supplied_model_variance(const tramo_seats_model_request& model) {
@@ -1036,6 +1033,11 @@ seats_extract_wk_result seats_extract_wk(
   if (!std::isfinite(request.innovation_variance) || request.innovation_variance < 0)
     throw std::invalid_argument("seats_extract_wk: innovation variance must be finite and nonnegative");
   if (request.innovation_variance == 0.0) check_variance_sample(request);
+  if (request.series.empty())
+    throw std::invalid_argument("seats_extract_wk: empty series");
+  for (double x : request.series)
+    if (!std::isfinite(x) || (request.log && x <= 0))
+      throw std::invalid_argument("seats_extract_wk: expected finite observations and positive log inputs");
   tramo_seats_model_result dec = validate_tramo_seats_model(request);
   if ((request.frequency != 12 && request.frequency != 4) || request.frequency != dec.period)
     throw std::invalid_argument(

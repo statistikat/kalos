@@ -19,8 +19,9 @@
 //
 // Envelope (fail-closed, pinned docs/contracts/seats-wk-extraction-contract
 // .md): monthly and quarterly series, Burman/WK or exact diffuse Kalman
-// smoothing, finite nonnegative innovation variance. Zero estimates it
-// from at least three years of complete data with the supplied SARIMA
+// smoothing, finite observations (positive for log models), finite
+// nonnegative innovation variance. Zero estimates the variance
+// from at least three years of data with the supplied SARIMA
 // parameters and positive residual degrees of freedom. Legacy approximation includes
 // the low-order MA rules, seasonal AR and MA replacements, and order
 // reductions with likelihood refits. Noisy mode adds white noise to the

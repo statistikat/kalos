@@ -52,16 +52,11 @@ gs2/shortfail pass-3 rows pin it.
 
 ## Live/fact seam tiers
 
-A seam is tier "live" only when its module inputs are fully reconstructible
-natively: a differencing seam with an outlier-free entry design, `ml = false`
-and a round-1 (initial) call re-runs 23-C; an arma seam with the captured
-`olsResiduals` hand-over re-runs 23-D. Everything else rides as "fact" with
-a pinned note: scan seams (the outliers machine is qualified in the
-tramo-outlier-rounds corpus), differencing seams with outlier columns or in
-a re-round (outside the 23-C envelope), arma seams without the hand-over.
-Measured census over the 34-row golden: **27 live / 54 fact**; the test
-asserts the per-case counts against the golden, so the census can never
-silently drift.
+A live check reruns the module from its entry state. Where the required
+inputs are unavailable, the fit records the captured result and a reason
+for the fallback. The current 34-case corpus has **126 live checks and
+zero recorded fallbacks**. The [verifier](../../tools/verify_tramo_fit.cpp)
+checks both counts for every case and reports 614 checks in total.
 
 Fitted outlier positions are zero-based on the original estimation domain.
 The 24-D handoff uses this date when creating each deterministic-effect
