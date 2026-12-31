@@ -1,0 +1,25 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> library(persephone3)
+R> stopifnot(all(mdeaths + fdeaths == ldeaths))
+R> h <- perHts(Male = mdeaths, Female = fdeaths, aggregate_name = "Total",
++              method = "tramoseats", template = "rsa3",
++              adjustment = "both", backend = "native")
+R> h$run()
+R> direct <- h$adjustedDirect
+R> indirect <- h$adjustedIndirect
+R> gap <- direct - indirect
+R> k <- which.max(abs(gap))
+R> peak <- sprintf("%d-%02d", floor(time(gap)[k]), cycle(gap)[k])
+R> opposite <- diff(direct) * diff(indirect) < 0
+R> print(data.frame(peak, direct = round(direct[k], 2),
++                   indirect = round(indirect[k], 2),
++                   gap = round(gap[k], 2),
++                   mean_abs_gap = round(mean(abs(gap)), 2),
++                   opposite = sum(opposite)), row.names = FALSE)
+\end{CodeInput}
+\begin{CodeOutput}
+    peak  direct indirect    gap mean_abs_gap opposite
+ 1976-12 2278.72  2031.98 246.74        61.88       14
+\end{CodeOutput}
+\end{CodeChunk}

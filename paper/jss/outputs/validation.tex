@@ -1,0 +1,9 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> stopifnot(all(total == ref$total), all(grades[seats, ] == target))
+R> max_error <- apply(abs(p_fit - p_ref), 2, max)
+R> margin <- pmin(abs(p_ref - 0.005), abs(p_ref - 0.05))
+R> min_margin <- apply(margin, 2, min)
+R> stopifnot(all(max_error <= 2e-6))
+\end{CodeInput}
+\end{CodeChunk}

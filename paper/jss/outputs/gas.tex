@@ -1,0 +1,15 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> gas <- rkalos::native_tramoseats_fit(UKgas, "RSA0", forecast = 8L)
+R> stopifnot(gas$status == "ok", gas$mode == "additive")
+R> writeLines(sprintf("%.17g", UKgas), "outputs/gas.txt")
+R> print(round(tail(cbind(raw = UKgas, sa = gas$finalSA), 4), 2))
+\end{CodeInput}
+\begin{CodeOutput}
+           raw     sa
+1986 Q1 1163.9 717.13
+1986 Q2  613.1 728.64
+1986 Q3  347.4 736.94
+1986 Q4  782.8 739.77
+\end{CodeOutput}
+\end{CodeChunk}

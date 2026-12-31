@@ -1,0 +1,21 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> q <- h$qualityTable()
+R> fields <- c("label", "agg", "logTransform", "arimaMdl",
++              "nOutliers", "TotalQ", "tdTest")
+R> print(q[fields], row.names = FALSE)
+R> fc <- list(direct = h$forecastsDirect, indirect = h$forecastsIndirect)
+R> print(sapply(fc, function(f) c(points = length(f$points$y),
++                                 errors = length(f$standard_errors$y))))
+\end{CodeInput}
+\begin{CodeOutput}
+  label      agg logTransform       arimaMdl nOutliers TotalQ tdTest
+  Total   direct         TRUE (2 0 3)(0 1 1)         1   Good  0.738
+  Total indirect           NA           <NA>        NA   <NA>  0.796
+   Male     none         TRUE (3 0 1)(0 1 1)         3   Good  0.916
+ Female     none         TRUE (3 0 0)(0 1 1)         1   Good  0.454
+       direct indirect
+points     24       24
+errors     12        0
+\end{CodeOutput}
+\end{CodeChunk}

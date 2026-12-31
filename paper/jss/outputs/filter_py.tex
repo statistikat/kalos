@@ -1,0 +1,12 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+>>> import pykalos as k
+>>> pulse = [0, 0, 0, 0, 8, 0, 0, 0, 0]
+>>> trend = k.x11_filter(pulse, "trend", frequency=4)
+>>> pairs = zip(trend["values"], trend["missing"], strict=True)
+>>> print(*("NA" if miss else int(x) for x, miss in pairs))
+\end{CodeInput}
+\begin{CodeOutput}
+NA NA 1 2 2 2 1 NA NA
+\end{CodeOutput}
+\end{CodeChunk}

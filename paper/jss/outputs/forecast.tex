@@ -1,0 +1,21 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> tab <- gas$merged
+R> pick <- tab$component == "Series" & tab$information == "Forecast"
+R> stopifnot(sum(pick) == 1L)
+R> point <- tab$values[[which(pick)]]
+R> se <- gas$series_forecast_stdev
+R> print(round(cbind(point, se), 2))
+\end{CodeInput}
+\begin{CodeOutput}
+          point    se
+1987 Q1 1207.69 35.12
+1987 Q2  657.31 35.14
+1987 Q3  391.91 35.16
+1987 Q4  827.10 35.18
+1988 Q1 1252.82 50.91
+1988 Q2  702.85 50.97
+1988 Q3  437.85 51.02
+1988 Q4  873.46 51.08
+\end{CodeOutput}
+\end{CodeChunk}

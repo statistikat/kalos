@@ -1,0 +1,14 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+>>> with open("outputs/air.txt") as f:
+...     air = [float(line) for line in f]
+>>> fresh = k.native_x13_estimated_fit(air, template="RSA2c",
+...                                    start_year=1949, start_month=1)
+>>> if fresh["status"] != "available":
+...     raise ValueError(fresh["status"])
+>>> print(round(fresh["finalSA"][135], 4))
+\end{CodeInput}
+\begin{CodeOutput}
+472.5261
+\end{CodeOutput}
+\end{CodeChunk}

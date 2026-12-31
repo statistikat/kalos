@@ -1,0 +1,663 @@
+\documentclass[article,nojss,nofooter]{jss}
+\usepackage{amsmath}
+% Latin Modern supplies the bold italics used in the software bibliography
+% under its bold-extended series.
+\AtBeginDocument{\DeclareFontShape{T1}{lmr}{b}{it}{<->ssub*lmr/bx/it}{}}
+% Keep a command and its output on the same page.
+\fvset{fontsize=\small}
+\renewenvironment{CodeChunk}
+  {\par\addvspace{0.6\baselineskip}\noindent\begin{minipage}{\linewidth}}
+  {\end{minipage}\par\addvspace{0.6\baselineskip}}
+\raggedbottom
+\author{Anonymous}
+\Plainauthor{Anonymous}
+\title{Seasonal Adjustment with \pkg{Kalos}\\in \proglang{C++}, \proglang{R}, and \proglang{Python}}
+\Plaintitle{Seasonal Adjustment with Kalos in C++, R, and Python}
+\Shorttitle{Seasonal Adjustment with \pkg{Kalos}}
+\Abstract{
+Reproducing a seasonal adjustment requires specifying how the model is
+updated and how the series are aggregated. We introduce \pkg{Kalos}, a \proglang{C++} library
+for seasonal adjustment, its interfaces \pkg{rkalos} and \pkg{pykalos},
+and the \pkg{persephone3} package for managing related series in \proglang{R}.
+We show how to isolate the effects of a change in interface, an extension of
+the sample, a new model selection, and a change in the order of adjustment
+and aggregation. In the worked examples, all 271 numerical results compared
+across \proglang{R} and \proglang{Python} agree exactly on the test platform.
+For monthly deaths from lung disease in the United Kingdom, adjusting the
+total and summing the adjusted components give opposite signs for 14 of 71
+monthly changes. We also evaluate the native diagnostics on 72 monthly
+Eurostat series. The software reproduces all 1,512 individual
+Wiener--Kolmogorov grades and all 936 overall grades in a frozen
+\proglang{JDemetra+} reference panel. We quantify the distance to the
+grading thresholds and describe what this comparison can establish.
+}
+\Keywords{seasonal adjustment, time series, revisions, aggregation, X-13, TRAMO/SEATS,
+  \proglang{R}, \proglang{Python}}
+\Plainkeywords{seasonal adjustment, time series, revisions, aggregation, X-13,
+  TRAMO/SEATS, R, Python}
+\begin{document}
+
+\section{Introduction}\label{sec:intro}
+
+Did deaths from lung disease in the United Kingdom rise or fall in
+December 1976? Using data through December 1979, a direct seasonal
+adjustment of the total gives a rise of about 113 deaths. Adding the
+separately adjusted counts for males and females gives a fall of about
+55. Both calculations use the same observations and model selection
+procedure. Each fitted model receives a favorable overall grade. With
+only the data through December 1976, both procedures indicate a rise.
+
+This example poses a practical problem for analysts who maintain a group
+of economic or social indicators. A change in the reported series can
+arise from new observations, from a decision to reselect a model, or
+from a change in the definition of the published aggregate. Moving the
+calculation to another program introduces a further possibility. To
+distinguish these effects one needs access to more than the adjusted
+values. One also needs the observation calendar, the selected regression
+terms, the decomposition, and the rule used to update each fit.
+The European Statistical System treats the choice of aggregation method
+and the revision policy as explicit parts of seasonal adjustment
+\citep{ess}.
+
+Several programs already make these methods accessible. The
+\pkg{seasonal} package \citep{seasonal} provides an interface from
+\proglang{R} \citep{R} to X-13ARIMA-SEATS \citep{census}. In
+\proglang{Python} \citep{Python}, the function
+\code{x13\_arima\_analysis()} in \pkg{statsmodels} \citep{statsmodels}
+also invokes an external program. These interfaces are useful when the
+published implementation of X-13 is itself the specification.
+\proglang{JDemetra+} \citep{jd} implements both X-13 and TRAMO/SEATS
+and provides a common framework for diagnostics. The packages
+\pkg{rjd3x13} and \pkg{rjd3tramoseats} \citep{rjdx,rjdtsa} give
+\proglang{R} users access to that implementation and its model objects.
+
+The four packages in Table~\ref{tab:suite} address a different deployment
+requirement. A program written in \proglang{C++} can perform the estimation
+and decomposition in its own process. An analyst can run those calculations
+from either language interface, and maintain groups of fitted series in
+\proglang{R}. The numerical engine implements a documented subset of the
+workflows available in the reference programs. It does not execute a
+Census binary or start a \proglang{Java} virtual machine. Users who need
+a \proglang{JDemetra+} object can select the reference backend explicitly in
+\pkg{persephone3}. That choice requires the corresponding \proglang{Java}
+installation and \proglang{R} packages.
+
+\begin{table}[t!]
+\centering
+\begin{tabular}{@{}llp{8.95cm}@{}}
+\hline
+Software & Version & Role in the examples \\ \hline
+\pkg{Kalos} & 0.1.0 & Applies a filter to a series with a missing-value mask.
+The same library implements estimation and decomposition. \\
+\pkg{rkalos} & 0.9.1 & Fits regular \code{ts} objects, preserves dates, and
+re-estimates an existing model on an extended sample. \\
+\pkg{pykalos} & 0.1.0 & Accepts sequences and explicit dates, and returns
+components and diagnostics as structured dictionaries. \\
+\pkg{persephone3} & 0.1.0 & Manages fits and hierarchies. Reports model
+quality and compares direct and indirect aggregates. \\
+\hline
+\end{tabular}
+\caption{Software used in the replication. The two language interfaces
+include the same revision of the numerical library. Section~\ref{sec:rep}
+identifies the exact source versions.}
+\label{tab:suite}
+\end{table}
+
+We use a centered filter to show what the interfaces transmit
+(Section~\ref{sec:engine}). We then estimate a quarterly series in both
+languages and measure revisions as its sample grows
+(Section~\ref{sec:gas}). In Sections~\ref{sec:refresh}
+and~\ref{sec:hierarchy} we hold the observations fixed and vary the
+updating or aggregation rule. Section~\ref{sec:validation} examines
+diagnostic agreement with a separate implementation.
+
+\section{From observations to components}\label{sec:engine}
+
+\subsection{Estimation and decomposition}
+
+Let $y_t$ denote a regular series with $s=4$ or $12$ observations per year.
+Write $g$ for the identity or logarithmic transformation and $x_t$ for a
+vector of regression terms. These can include calendar effects, interventions,
+and regressors supplied by the user. A regression with seasonal autoregressive
+integrated moving average (ARIMA) errors has the form
+%
+\begin{equation}\label{eq:regarima}
+ \phi(B)\Phi(B^s)(1-B)^d(1-B^s)^D
+ \{g(y_t)-x_t^\top\beta\}
+ = c+\theta(B)\Theta(B^s)\varepsilon_t ,
+\end{equation}
+%
+where $B y_t=y_{t-1}$, the innovations have mean zero and variance
+$\sigma^2$, and the constant $c$ is optional. Lowercase and uppercase
+polynomials describe the ordinary and seasonal factors. We use the sign
+convention $\theta(B)=1+\theta_1 B+\cdots$. A preset specifies
+which parts of Equation~\ref{eq:regarima} are fixed and which decisions
+are made using the data. Two methods with similarly named presets may
+make different decisions.
+
+After preprocessing, the two routes to a decomposition use different
+information. The X-13 examples here use X-11. Successive moving averages
+estimate the trend and seasonal pattern while the procedure revises
+weights for extreme observations. A model can supply values beyond the
+observed span for filtering. In TRAMO/SEATS, time series regression with
+ARIMA noise, missing observations, and outliers (TRAMO) precedes signal
+extraction in ARIMA time series (SEATS) \citep{tramo}. SEATS derives
+component models from the fitted time series model. The resulting
+filters depend on the estimated dynamics. Both routes require rules for
+allocating regression effects back to components.
+
+For a simple additive decomposition without calendar effects,
+$y_t=T_t+S_t+I_t$, where $T_t$, $S_t$, and $I_t$ denote the trend-cycle,
+seasonal, and irregular components. The adjusted series
+$A_t=T_t+I_t$ retains irregular variation. With multiplicative components
+the corresponding operations are products and ratios. A final component
+on the original scale and a component used internally for diagnostics
+can therefore have quite different numerical values.
+
+\subsection{What the interfaces share}
+
+\pkg{Kalos} \citep{core} exposes typed requests and results in
+\proglang{C++}17. The bindings \pkg{rkalos} \citep{rkalos} and
+\pkg{pykalos} \citep{pykalos} translate between those structures and the
+host languages. The two packages build their own copies of the core
+from recorded source revisions. A separate installation of the library
+is needed only by the standalone \proglang{C++} example. At the application
+level, \pkg{persephone3} \citep{persephone} retains the series, the
+specification, the backend, and the result together. Constructing an
+object and calling its \code{run()} method are separate operations.
+
+A short quarterly example makes the distinction between an unavailable
+value and an observed zero explicit. Centering two adjacent four-quarter
+moving averages gives
+%
+\begin{equation}\label{eq:filter}
+  m_t = (y_{t-2}+2y_{t-1}+2y_t+2y_{t+1}+y_{t+2})/8 .
+\end{equation}
+%
+A single observation of eight surrounded by zeros exposes every weight.
+With nine observations, only positions three through seven support the
+symmetric filter. The following code appears inside \code{main()} in
+\code{examples/cpp/trend.cpp}. The second vector in \code{MaskedSeries}
+marks missing input values. All its entries are zero.
+%
+\input{outputs/trend}
+%
+The final two arguments select a quarterly series and the default trend
+length. This operation supplies the symmetric part of the filter alone.
+A full adjustment may use forecasts or asymmetric filters near an endpoint.
+In \proglang{R} the result carries its time index and uses \code{NA} at
+the four boundaries.
+%
+\input{outputs/filter_r}
+%
+In \proglang{Python} the consumer must use the mask. Reading only the
+numeric buffer would turn the four unavailable entries into apparent zeros.
+%
+\input{outputs/filter_py}
+%
+The replication compares all three results with Equation~\ref{eq:filter}.
+A check on a common library across languages is particularly useful for
+finding errors in the transfer of dates, masks, and array shapes. The
+known filter weights also give this example an independent numerical
+check.
+
+\section{A quarterly series in two languages}\label{sec:gas}
+
+\subsection{Consumption, seasonal adjustment, and forecasts}
+
+The \code{UKgas} series in the \proglang{R} package \pkg{datasets} records
+quarterly gas consumption in the United Kingdom, in millions of therms,
+from 1960~Q1 through 1986~Q4 \citep{gas}. We start with the
+\code{RSA0} TRAMO/SEATS specification. This fixes the ARIMA orders at
+$(0,1,1)(0,1,1)_4$ and provides a simple baseline for successive samples.
+The request asks for eight quarters of forecasts. We also write the
+108 input values to a text file with enough significant digits to
+recover each double-precision value in \proglang{Python}.
+%
+\input{outputs/gas}
+%
+Raw consumption fell from 1,163.9 million therms in 1986~Q1 to 347.4
+in Q3. Over the same interval adjusted consumption rose from 717.13 to
+736.94 million therms.
+Figure~\ref{fig:gas} shows how much the amplitude of the seasonal swings
+increased over the sample.
+
+\begin{figure}[t!]
+\centering
+\includegraphics[width=\linewidth]{figures/revisions.pdf}
+\caption{UK gas consumption. Panel (a) shows the original observations
+and the adjustment estimated through 1986~Q4. Each bar in panel (b)
+compares two estimates of the same quarter, at the end of that quarter
+and eight quarters later. A positive bar means that the later estimate
+is higher. The two panels have different time spans.}
+\label{fig:gas}
+\end{figure}
+
+The \proglang{Python} call sets the frequency and start explicitly.
+For a quarterly TRAMO/SEATS fit the argument \code{start_month} takes
+a quarter number from one to four. In contrast, the component rows of
+\code{merged} store the first calendar month of the quarter. For example,
+the second quarter has input position 2 and starts in month 4.
+%
+\input{outputs/gas_py}
+%
+The replication compares all adjusted values before rounding. It also
+checks point forecasts, standard errors, and the three diagnostic
+probabilities discussed in Section~\ref{sec:validation}.
+
+Forecasts need an additional label. In the \code{merged} table the
+component identifies the quantity being forecast, and the information
+field distinguishes fitted values from forecasts. We select the original
+series by both labels and check that exactly one row qualifies.
+%
+\input{outputs/forecast}
+%
+The first forecast is for 1987~Q1. It includes the seasonal winter peak.
+Its standard error is 35.12 million therms, compared with 50.91 for
+1988~Q1. These errors describe prediction of future consumption under
+the model. A different question concerns how much the estimate for an
+already observed quarter will change as more data become available.
+
+\subsection{Revisions under an expanding sample}\label{sec:revisions}
+
+Let $\widehat A_{t\mid v}$ be the estimate for quarter $t$ obtained using
+observations through $v$. Define the revision after $h$ quarters as
+%
+\begin{equation}\label{eq:revision}
+ r_t(h)=\widehat A_{t\mid t+h}-\widehat A_{t\mid t}.
+\end{equation}
+%
+We use the same 32 target quarters, 1977~Q1 through 1984~Q4, for each
+horizon. The first target has index 69. The last has index 100, leaving
+eight quarters for the longest comparison. Each call fits a new model
+from the beginning of the series. No later observations enter the
+initial estimate.
+%
+\input{outputs/revisions}
+%
+Mean absolute revision increases from 7.40 million therms after one
+quarter to 9.55 after four and 9.58 after eight. The largest absolute
+eight-quarter revision is a decrease of 26.64 for 1979~Q4. The maximum
+at four quarters is larger. An individual estimate need not move
+monotonically as later observations replace forecasts.
+
+This is a retrospective experiment. Truncating one historical series
+holds the raw values fixed and omits corrections that might have been
+made between actual releases. Its overlapping samples also give dependent
+revisions. The ordinary moving average coefficient of the full-sample
+fit is $-0.999994$ in the convention of Equation~\ref{eq:regarima},
+close to the invertibility boundary. Together with the changing seasonal
+amplitude, this warrants investigating the transformation and model
+before adopting this specification for publication. The experiment
+illustrates the revision calculation without ranking models.
+
+\section{Updating a monthly adjustment}\label{sec:refresh}
+
+Consider a second source of change. Given an additional year of data,
+an analyst may retain the structure selected last year and estimate
+new coefficients, or run the selection procedure again. We compare these
+policies on \code{AirPassengers}, the monthly number of international
+airline passengers in thousands from January 1949 to December 1960
+\citep{air}. The initial selection uses observations through December
+1959. Both subsequent fits use all 144 observations.
+
+The function \code{native_x13_structure()} describes the decisions made
+in a stock X-13 fit. The companion \code{native_x13_refresh()} retains
+the transformation, ARIMA orders, mean decision, calendar specification,
+and dated outliers. It estimates the free coefficients again. It also
+runs X-11 with the previous filter settings, so an automatic filter
+length may change. A refresh requires a complete series that covers the original span
+with the same frequency and start. We use \code{RSA2c}, which
+allows calendar selection.
+%
+\input{outputs/refresh}
+%
+Both selections use logarithms, an $(0,1,1)(0,1,1)_{12}$ model, and
+an additive outlier in May 1951. The first selects a trading-day term.
+Reselection adds an Easter term. The largest absolute difference occurs
+in April 1960. The estimate under the retained structure is 480.1063
+thousand passengers, compared with 472.5261 thousand under reselection.
+The mean absolute difference over all 144 months is 0.6439 thousand.
+The comparison measures the combined effect of the update policies.
+It does not isolate a regression coefficient for Easter. As a control
+we also re-estimated the selected structure on the unchanged initial
+sample. The largest absolute change in any adjusted value from that
+fit was $3.76\times 10^{-8}$ thousand passengers. Small numerical
+differences from re-estimation alone cannot explain the April result.
+
+The corresponding \proglang{Python} call performs a fresh selection.
+\proglang{Python} indices start at zero, so the April 1960 value has index 135.
+%
+\input{outputs/air_py}
+%
+The entire adjusted vector agrees with the fresh \proglang{R} fit.
+Calling the same preset a second time would be an inappropriate way
+to implement a policy that preserves last year's structure. The
+\proglang{Python} interface examined here does not expose that operation.
+
+\subsection{Checks at the language boundary}
+
+The same distinction between a request and its numerical result arises
+at a lower level. For a fixed moving average parameter, the following
+calculation evaluates the log likelihood with the innovation variance
+profiled out. The illustration uses a single lag on the original series
+solely to check the interface.
+%
+\input{outputs/coefficients}
+%
+Coefficients are supplied in lag order. Iterating over a
+\proglang{Python} dictionary returns keys. Accepting a dictionary such
+as \code{\{0: 0.7\}} as a coefficient sequence would therefore fit a
+zero coefficient and return a plausible, finite result. The replication
+checks that the accompanying implementation raises \code{TypeError} for
+that input. Rejecting invalid requests matters even when all comparisons
+on valid requests agree.
+
+\section{Adjusting a hierarchy}\label{sec:hierarchy}
+
+\subsection{Two definitions of the total}
+
+The series \code{mdeaths}, \code{fdeaths}, and \code{ldeaths} in
+\pkg{datasets} record monthly deaths of males, females, and both sexes
+combined, respectively. They cover deaths from
+bronchitis, emphysema, and asthma in the United Kingdom from January
+1974 through December 1979 \citep[Table~A.3]{deaths}. Denote the two
+component series by $y^{(1)}$ and $y^{(2)}$. Their sum equals the
+recorded total in every month. For an adjustment procedure $\mathcal{A}$
+write
+%
+\begin{equation}\label{eq:aggregation}
+ D_t = \mathcal{A}(y^{(1)}+y^{(2)})_t,\qquad
+ I_t^{\rm agg} = \mathcal{A}(y^{(1)})_t+\mathcal{A}(y^{(2)})_t,\qquad
+ G_t = D_t-I_t^{\rm agg}.
+\end{equation}
+%
+The direct total is $D_t$, the indirect total is $I_t^{\rm agg}$, and
+$G_t$ is the discrepancy. Applying exactly the same linear filter to
+each series on the same domain would give $G_t=0$. Estimating separate
+models, selecting outliers, and applying logarithms can each invalidate
+that argument.
+
+With \code{perHts()} in \pkg{persephone3}, the option
+\code{adjustment = "both"} keeps the two totals in the same object.
+The label \code{"Total"} identifies the aggregate in the output.
+The following calculation counts strict sign reversals. A zero change
+in either series counts as neither a rise nor a fall.
+%
+\input{outputs/hierarchy}
+%
+The mean absolute discrepancy is 61.88 deaths per month. December 1976
+has the largest absolute discrepancy. The two estimates differ by
+246.74 deaths, with the direct estimate higher. The month-to-month
+changes are $+112.58$ and $-55.47$, respectively. The two definitions
+give opposite signs in almost one fifth of the monthly comparisons.
+These estimates use the entire sample through December 1979.
+
+\begin{figure}[t!]
+\centering
+\includegraphics[width=\linewidth]{figures/hierarchy.pdf}
+\caption{Adjusted UK deaths from three lung diseases. The solid line
+uses a fit to the total and the dashed line sums the two fitted series.
+The lower panel shows direct minus indirect in deaths per month. Both calculations use TRAMO/SEATS with the same preset.}
+\label{fig:hierarchy}
+\end{figure}
+
+\subsection{Quality and prediction for a sum}
+
+Figure~\ref{fig:hierarchy} shows that the two adjusted series share
+several large movements. The gap is smaller than these movements, yet
+it can change their interpretation from one month to the next.
+We inspect each model and count the available point forecasts and
+standard errors for the original series, denoted by \code{y}.
+%
+\input{outputs/hierarchy_check}
+%
+All three models use logarithms. They differ in autoregressive and
+moving average orders and in the number of detected outliers. The
+overall diagnostic grade \code{TotalQ} is \code{Good} for each fit.
+The indirect total has no separately fitted ARIMA model and hence no
+model grade. Diagnostics that can be calculated from the adjusted sum,
+such as the trading-day $F$-test $p$~value in \code{tdTest}, remain available.
+
+Both methods give 24 monthly point forecasts. The direct fit reports
+standard errors for the first 12. The zero in the indirect column counts
+available standard errors. It says nothing about the magnitude of the
+uncertainty. If $e_{1,h}$ and $e_{2,h}$ are the two forecast errors at
+horizon $h$, the variance for the sum is
+%
+\begin{equation}
+ \operatorname{Var}(e_{1,h}+e_{2,h}) =
+ \operatorname{Var}(e_{1,h})+\operatorname{Var}(e_{2,h})
+ +2\operatorname{Cov}(e_{1,h},e_{2,h}).
+\end{equation}
+%
+Separate univariate fits do not estimate the last term. An assumption
+of independence would need a separate justification. For an agency
+whose published total must equal the sum of its components, the
+indirect adjustment satisfies the accounting identity by construction.
+For a release centered on the behavior of the total, the discrepancy
+and the stability of both estimates deserve inspection. The observed
+deaths alone cannot tell us which adjusted series is closer to an
+unobserved seasonally adjusted population quantity.
+
+\subsection{Revisiting December 1976}
+
+Would the two methods have disagreed at the time? To relate the
+aggregation comparison to Equation~\ref{eq:revision}, we truncate both
+inputs at successive December endpoints. Within each sample we compare
+November and December \emph{of 1976}, keeping the two target months fixed.
+%
+\input{outputs/vintage}
+%
+Using observations only through December 1976, the two estimates of
+the change are both positive, at 1.10 and 5.99 deaths. Their signs
+still agree after one and two additional years. The indirect estimate
+changes sign only with the sample ending in 1979. Each row compares
+two months within one fit, so the table also distinguishes the revision
+of a monthly change from the change between two successive releases.
+This exercise reconstructs the information sets by truncation. It makes
+no claim about what an agency actually reported in 1976.
+
+\section{Checking native diagnostics}\label{sec:validation}
+
+\subsection{What the variance and correlation tests compare}
+
+An unobserved seasonal component and its estimate are different random
+variables. In particular, even if the seasonal and irregular innovations
+are independent, estimates of both components depend on the same
+observations. The implied covariance of their estimates can be nonzero.
+The Wiener--Kolmogorov (WK) diagnostics compare empirical moments with
+moments of the model's component estimators. Their interpretation
+depends on the filtering and finite-sample approximations
+\citep{findley}.
+
+For each of the initial seasonal and irregular estimates on the estimation
+scale, the implementation applies the component's unit-root polynomial
+and centers the resulting stationary series. Write $z_1,\ldots,z_n$ for
+one such series, $\widehat\sigma$ for the innovation standard deviation
+used in extraction, and $\gamma(k)$ for the theoretical autocovariance
+of the corresponding stationary estimator at unit innovation variance.
+The sample quantity and its approximate standard error are
+%
+\begin{equation}\label{eq:wk}
+ v=\frac{1}{n\widehat\sigma^2}\sum_{t=1}^n z_t^2,\qquad
+ \operatorname{se}(v)=
+ \left\{\frac{2\gamma(0)^2+4\sum_{k=1}^{K}\gamma(k)^2}{n}\right\}^{1/2}.
+\end{equation}
+%
+The theoretical target is $\gamma(0)$. The Bartlett approximation in
+Equation~\ref{eq:wk} uses up to 1,000 positive lags, stopping earlier
+for a shorter finite covariance sequence. For the cross-correlation,
+the program aligns the two centered series at their last observation
+and computes the normalized inner product over the overlap, retaining
+the means calculated on the separate full spans. It obtains the
+target from the two estimator filters and uses their auto- and
+cross-correlations in the standard error. For a regular, nondegenerate
+test with estimate $u$ and target $u_0$, the reported probability is
+$2\Phi_{\rm N}(-|u-u_0|/\operatorname{se}(u))$, where $\Phi_{\rm N}$
+is the standard normal distribution function.
+
+The gas series illustrates why the choice of target matters. We check
+the status before extracting each statistic.
+%
+\input{outputs/wk}
+%
+Differencing leaves 105 observations for the seasonal variance and
+108 for the irregular variance. The sample correlation of 0.3591 may
+look large if zero is taken as the reference. Its theoretical value is
+0.3375. The difference is only about 0.19 standard errors, giving a
+two-sided probability of 0.8479. These diagnostics measure consistency
+with the fitted model. The sizable revisions in Figure~\ref{fig:gas}
+remain possible.
+
+\subsection{A reference panel with 936 fits}
+
+The replication uses a fixed November 2026 extract of two Eurostat
+data sets, comprising 36 monthly air passenger series and 36 unadjusted
+monthly industrial production indices \citep{avia,prod}. For 58 series
+the span is January 2005 through December 2025. The other series retain
+their individual windows. The panel includes series with a successful
+reference fit under every preset. One 18-observation passenger series
+for Kosovo lacked a paired result and was excluded. Consequently the
+panel measures agreement conditional on reference availability.
+
+The reference files were produced with the default diagnostic factories
+and summary in \proglang{JDemetra+} 3.9.0. The supplied \proglang{Java}
+source records that calculation. The replication reads the archived
+inputs and grades, fits each series anew through \code{perTramo()} and
+\code{perX13()} using the native backend, and matches each result by
+series, method, and preset. The seven TRAMO/SEATS presets are
+\code{rsa0} through \code{rsa5} and \code{rsafull}. The six X-13 presets
+are \code{rsa0}, \code{rsa1}, \code{rsa2c}, \code{rsa3}, \code{rsa4}, and
+\code{rsa5c}. Only the 504 TRAMO/SEATS fits have WK grades.
+
+For each of the three WK diagnostics a probability $p\leq 0.005$ gives
+\code{Bad}, $0.005<p\leq 0.05$ gives \code{Uncertain}, and $p>0.05$
+gives \code{Good}. Overall quality uses a wider set of checks, including
+residual diagnostics and component coherence. An error takes precedence,
+followed by a severe finding. Otherwise the summary assigns 3, 2, and
+0 points to \code{Good}, \code{Uncertain}, and \code{Bad}, respectively.
+It averages over scored checks. A mean of at least 2.5 gives \code{Good},
+a mean of at least 1.5 but below 2.5 gives \code{Uncertain}, and a lower mean gives
+\code{Bad}. If there are no scored checks the summary is undefined.
+
+\begin{table}[t!]
+\centering
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+Diagnostic or method & Good & Uncertain & Bad & Severe & Matched \\ \hline
+\input{outputs/grades}
+\end{tabular}
+\caption{Native grade counts and agreement with \proglang{JDemetra+}
+3.9.0. The first three rows concern individual WK diagnostics. The
+last two summarize all applicable diagnostics for a fit. No row
+contains an error or an undefined grade.}
+\label{tab:grades}
+\end{table}
+
+The script obtains the categorical results from \code{getQualityTable()}
+and retrieves probabilities at full precision from the fit. Let
+\code{seats} select TRAMO/SEATS rows, and let the columns of
+\code{p_fit} and \code{p_ref} be the three matched probability vectors.
+The following checks use exact equality for the overall and individual
+grades and a separate absolute tolerance for numerical differences.
+%
+\input{outputs/validation}
+%
+All 1,512 WK grades and 936 overall grades agree
+(Table~\ref{tab:grades}). In particular the 177 and 161 severe overall
+grades are agreements on a diagnostic warning. Treating every match
+as a favorable result for the fitted series would obscure these cases.
+For 154 of the 177 TRAMO/SEATS fits graded severe, all three WK grades
+are good. Conversely, two fits with a bad seasonal variance grade
+receive a good overall grade. The summary and the three component
+checks answer different questions.
+
+The maximum absolute probability differences for seasonal variance,
+irregular variance, and cross-correlation are $3.47\times10^{-7}$,
+$2.00\times10^{-11}$, and $9.34\times10^{-7}$, respectively. The
+closest reference probability to a cutoff is 0.049368864 for seasonal
+variance in the Cyprus production series under \code{rsa5}. Its
+distance from 0.05 is about $6.31\times10^{-4}$. Even the largest
+observed discrepancy is too small to change a WK grade in this panel.
+That margin belongs to these data. A new series with a probability
+near a boundary could receive different grades after a much smaller
+numerical change.
+
+Two further limitations are visible in Table~\ref{tab:grades}.
+Every irregular variance grade is \code{Good}, so these cases offer no
+evidence about classification of an unfavorable result for that test.
+The repeated use of each series also precludes interpreting the counts
+as independent trials. This panel is a regression test against a specified
+implementation. It provides no estimate of the probability of agreement
+on new data, and it does not address the calibration of the tests.
+
+\clearpage
+\section{Replication and scope}\label{sec:rep}
+
+The replication materials include the source for each example, the
+input validation patch for \pkg{pykalos}, the resulting transcripts,
+and the figures. After installing the packages as described in
+\code{README.md}, run the following command from the manuscript directory.
+%
+\begin{Code}
+Rscript --vanilla code.R
+\end{Code}
+%
+The driver compiles the standalone filter example, starts a separate
+\proglang{Python} process, compares the results in double precision,
+and recreates the two figures and the diagnostic table. It ends with
+\code{sessionInfo()}. All series used in the three applications are
+distributed with \proglang{R}. The larger validation requires the
+\code{tools/seats-quality} directory in the \pkg{persephone3} source
+distribution. It is excluded from the installed package. The archived
+comparison can be run without a network connection or a \proglang{Java}
+installation.
+
+We used \proglang{R} 4.6.2 and \proglang{Python} 3.12.16 on an
+Arm-based macOS system. The standalone library was built from revision
+\code{41a8775}. The bindings in \pkg{rkalos} (\code{8d6e0fe}) and
+\pkg{pykalos} (\code{2861b96} with the accompanying input validation
+changes) contain the same core sources at revision \code{75d7b8b}.
+The \pkg{persephone3} source is revision \code{7b1a5ba} of
+\code{rkalos_backend}. The replication uses the linear algebra libraries
+configured by \proglang{R} for \pkg{rkalos} and \pkg{OpenBLAS} 0.3.34
+\citep{openblas} for the standalone program and \pkg{pykalos}. We
+requested one worker per calculation.
+
+Across the two language interfaces we compared 108 adjusted gas levels,
+eight forecasts, eight forecast standard errors, three WK probabilities,
+and 144 adjusted passenger levels. All 271 pairs were numerically equal
+before rounding. This result is specific to the series, outputs, and
+builds described here. Changing a linear algebra library can alter the
+rounding of intermediate sums and, near a decision boundary, the
+selected model. The comparison tests interfaces to shared numerical
+code. The archived grades provide a separate comparison against a
+different implementation.
+
+Both bindings support batches of standard specifications.
+\proglang{R} also accepts dated external regressors and controls for
+estimation spans and interventions. \proglang{Python} supports built-in
+calendar selection and regression likelihoods, but its high-level fits
+lack the full external design and structure-preserving update.
+
+\section{Discussion}\label{sec:discussion}
+
+The three applications separate three decisions in a seasonal adjustment
+release. The gas example keeps the specification fixed and extends the
+sample. The passenger example changes the selection rule on identical
+observations. The mortality example changes the order of adjustment and
+aggregation. Its December comparison also shows that a conclusion about
+the direction of change can depend on the date of the analysis.
+
+For each release we recommend retaining the dated inputs, the model and
+regressors, the software revision, the components, and the update and
+aggregation policies. Reporting the statistics behind each grade reveals
+which results lie near a cutoff. Retaining both adjustments of a total
+shows whether its definition affects the conclusion.
+
+\begingroup
+\raggedright
+\bibliography{references}
+\endgroup
+\end{document}

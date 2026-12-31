@@ -1,0 +1,17 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+const kalos::MaskedSeries y{{0, 0, 0, 0, 8, 0, 0, 0, 0},
+                            {0, 0, 0, 0, 0, 0, 0, 0, 0}};
+const auto t = kalos::x11_symmetric_filter(
+    y, kalos::X11FilterKind::trend, 4, 0);
+for (std::size_t i = 0; i < t.values.size(); ++i) {
+    if (i) std::cout << ' ';
+    if (t.missing[i]) std::cout << "NA";
+    else std::cout << t.values[i];
+}
+std::cout << '\n';
+\end{CodeInput}
+\begin{CodeOutput}
+NA NA 1 2 2 2 1 NA NA
+\end{CodeOutput}
+\end{CodeChunk}
