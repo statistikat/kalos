@@ -1,5 +1,5 @@
 \documentclass[article,nojss,nofooter]{jss}
-\usepackage{amsmath}
+\usepackage{amsmath,array}
 % Latin Modern supplies the bold italics used in the software bibliography
 % under its bold-extended series.
 \AtBeginDocument{\DeclareFontShape{T1}{lmr}{b}{it}{<->ssub*lmr/bx/it}{}}
@@ -21,15 +21,16 @@ for seasonal adjustment, its interfaces \pkg{rkalos} and \pkg{pykalos},
 and the \pkg{persephone3} package for managing related series in \proglang{R}.
 We show how to isolate the effects of a change in interface, an extension of
 the sample, a new model selection, and a change in the order of adjustment
-and aggregation. In the worked examples, all 271 numerical results compared
-across \proglang{R} and \proglang{Python} agree exactly on the test platform.
+and aggregation. On the test platform all 415 values compared between
+\proglang{R} and \proglang{Python} and all 232 compared between
+\proglang{R} and standalone \proglang{C++} agree exactly.
 For monthly deaths from lung disease in the United Kingdom, adjusting the
 total and summing the adjusted components give opposite signs for 14 of 71
 monthly changes. We also evaluate the native diagnostics on 72 monthly
-Eurostat series. The software reproduces all 1,512 individual
-Wiener--Kolmogorov grades and all 936 overall grades in a frozen
-\proglang{JDemetra+} reference panel. We quantify the distance to the
-grading thresholds and describe what this comparison can establish.
+Eurostat series. The software reproduces all 17,736 individual grades,
+including 1,512 Wiener--Kolmogorov grades, and all 936 overall grades
+in a frozen \proglang{JDemetra+} reference panel. We examine the distance
+to the grading thresholds and trace a severe warning to its source.
 }
 \Keywords{seasonal adjustment, time series, revisions, aggregation, X-13, TRAMO/SEATS,
   \proglang{R}, \proglang{Python}}
@@ -47,25 +48,32 @@ separately adjusted counts for males and females gives a fall of about
 procedure. Each fitted model receives a favorable overall grade. With
 only the data through December 1976, both procedures indicate a rise.
 
-This example poses a practical problem for analysts who maintain a group
-of economic or social indicators. A change in the reported series can
-arise from new observations, from a decision to reselect a model, or
-from a change in the definition of the published aggregate. Moving the
-calculation to another program introduces a further possibility. To
-distinguish these effects one needs access to more than the adjusted
-values. One also needs the observation calendar, the selected regression
-terms, the decomposition, and the rule used to update each fit.
-The European Statistical System treats the choice of aggregation method
-and the revision policy as explicit parts of seasonal adjustment
-\citep{ess}.
+Seasonal adjustment is an important and often time-consuming part of
+producing official statistics. It helps users interpret short-term changes
+in indicators such as industrial production. Under tight publication
+deadlines, analysts may have to screen thousands of series to identify
+unusual observations and decide which models need review \citep{ess}.
 
-Several programs already make these methods accessible. The
-\pkg{seasonal} package \citep{seasonal} provides an interface from
-\proglang{R} \citep{R} to X-13ARIMA-SEATS \citep{census}. In
+As the mortality example illustrates, analysts must also be able to
+explain why an estimate changed. Possible causes include new observations,
+model reselection, a change in the definition of the published aggregate,
+or a switch to another program. To distinguish these effects, analysts
+need the observation calendar, the selected regression terms, the
+decomposition, and the rule used to update each fit.
+The European Statistical System's guidelines \citep{ess} discuss when
+to adjust a total directly and when to sum adjusted components. They
+also recommend a stable, publicly available revision policy.
+
+In \proglang{R} \citep{R}, the \pkg{x12} package supports batch processing
+with X-12-ARIMA. Its companion package \pkg{x12GUI} provided interactive
+outlier selection \citep{x12}. The \pkg{x12GUI} package is now deprecated
+and \href{https://cran.r-project.org/contrib/main/Archive/x12GUI/}{archived on CRAN}.
+The \pkg{seasonal} package \citep{seasonal} provides an interface to
+X-13ARIMA-SEATS \citep{census}. In
 \proglang{Python} \citep{Python}, the function
 \code{x13\_arima\_analysis()} in \pkg{statsmodels} \citep{statsmodels}
 also invokes an external program. These interfaces are useful when the
-published implementation of X-13 is itself the specification.
+published implementation of \mbox{X-13} is itself the specification.
 \proglang{JDemetra+} \citep{jd} implements both X-13 and TRAMO/SEATS
 and provides a common framework for diagnostics. The packages
 \pkg{rjd3x13} and \pkg{rjd3tramoseats} \citep{rjdx,rjdtsa} give
@@ -87,12 +95,12 @@ installation and \proglang{R} packages.
 \begin{tabular}{@{}llp{8.95cm}@{}}
 \hline
 Software & Version & Role in the examples \\ \hline
-\pkg{Kalos} & 0.1.0 & Applies a filter to a series with a missing-value mask.
-The same library implements estimation and decomposition. \\
+\pkg{Kalos} & 0.1.0 & Filters a series with a missing-value mask and fits
+a quarterly model to obtain an adjustment and forecasts. \\
 \pkg{rkalos} & 0.9.1 & Fits regular \code{ts} objects, preserves dates, and
 re-estimates an existing model on an extended sample. \\
-\pkg{pykalos} & 0.1.0 & Accepts sequences and explicit dates, and returns
-components and diagnostics as structured dictionaries. \\
+\pkg{pykalos} & 0.1.0 & Accepts sequences and explicit dates, returns
+diagnostics and repeats both update policies in \proglang{Python}. \\
 \pkg{persephone3} & 0.1.0 & Manages fits and hierarchies. Reports model
 quality and compares direct and indirect aggregates. \\
 \hline
@@ -103,13 +111,65 @@ identifies the exact source versions.}
 \label{tab:suite}
 \end{table}
 
-We use a centered filter to show what the interfaces transmit
-(Section~\ref{sec:engine}). We then estimate a quarterly series in both
-languages and measure revisions as its sample grows
-(Section~\ref{sec:gas}). In Sections~\ref{sec:refresh}
-and~\ref{sec:hierarchy} we hold the observations fixed and vary the
-updating or aggregation rule. Section~\ref{sec:validation} examines
-diagnostic agreement with a separate implementation.
+Consider an office that adds a year of observations while retaining the
+previous model structure. Saving an instruction to select a model
+automatically leaves the next selection open. Table~\ref{tab:choice}
+shows how to record the decisions for this task. To reproduce a past
+release, each approach also needs the input vintage, external regressors,
+software version and settings used for that release.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.8cm}
+                  >{\raggedright\arraybackslash}p{5.8cm}
+                  >{\raggedright\arraybackslash}p{5.7cm}@{}}
+\hline
+Interface & Retain the selected structure & Inspect and reproduce the fit \\ \hline
+\pkg{seasonal} &
+\href{https://www.seasonal.website/seasonal.html}{\code{static()}}
+turns automatic choices into an explicit call.
+\code{coef = TRUE} also fixes estimates. &
+Inspect the model summary and X-13 output. Keep the call and the
+version of the Census executable. \\[4pt]
+\pkg{statsmodels} &
+\href{https://www.statsmodels.org/stable/generated/statsmodels.tsa.x13.x13_arima_analysis.html}{\code{retspec}}
+returns the input specification. Replace automatic choices with the
+selected terms for reuse via \code{rawspec}. &
+Read the X-13 report for model choices and diagnostics. Keep the
+explicit specification and executable. \\[4pt]
+\pkg{rjd3x13} and \pkg{rjd3tramoseats} &
+Refresh a model specification with
+\href{https://rjdverse.github.io/rjd3x13/reference/index.html}{\code{x13\_refresh()}}
+or \href{https://rjdverse.github.io/rjd3tramoseats/reference/index.html}{\code{tramoseats\_refresh()}}
+and the chosen estimation policy. &
+Inspect native \proglang{JDemetra+} results and diagnostics. Keep the
+specification and matching \proglang{Java} libraries. \\[4pt]
+\pkg{rkalos} and \pkg{pykalos} &
+\code{native_x13_structure()} records selected terms.
+\code{native_x13_refresh()} re-estimates the model. &
+Inspect the returned components and diagnostic probabilities. Keep
+the fit, dates and core revision for both languages. \\
+\hline
+\end{tabular}
+\caption{Adding observations to an X-13 adjustment. Retaining a structure
+allows the free coefficients to change.}
+\label{tab:choice}
+\end{table}
+
+The shared engine suits analysts who need the same calculation in
+several languages. We consider monthly and quarterly data, regression
+with ARIMA errors followed by X-11 for X-13, and TRAMO followed by
+SEATS. Section~\ref{sec:validation} lists the stock presets evaluated.
+Both bindings also accept dated regressors. They implement selected
+workflows and omit parts of the reference specification languages.
+An office required to use a prescribed executable
+should keep that executable. An analyst who needs the original
+\proglang{JDemetra+} model object should keep the reference backend.
+
+Sections~\ref{sec:engine} and~\ref{sec:gas} follow a quarterly adjustment
+through the three interfaces. Sections~\ref{sec:refresh}
+and~\ref{sec:hierarchy} vary the update and aggregation rules.
+Section~\ref{sec:validation} examines agreement with a separate implementation.
 
 \section{From observations to components}\label{sec:engine}
 
@@ -201,7 +261,7 @@ finding errors in the transfer of dates, masks, and array shapes. The
 known filter weights also give this example an independent numerical
 check.
 
-\section{A quarterly series in two languages}\label{sec:gas}
+\section{A quarterly series in three languages}\label{sec:gas}
 
 \subsection{Consumption, seasonal adjustment, and forecasts}
 
@@ -222,6 +282,32 @@ in Q3. Over the same interval adjusted consumption rose from 717.13 to
 Figure~\ref{fig:gas} shows how much the amplitude of the seasonal swings
 increased over the sample.
 
+What happens if we let TRAMO select the model for these data?
+In \proglang{C++}, \code{gas} is a vector of double-precision
+observations. The remaining arguments give the start year and quarter,
+zero backcasts, eight forecasts and four observations per year.
+The \code{RSAfull} preset lets TRAMO select the transformation,
+regressors and ARIMA orders. The core passes the fitted model to SEATS.
+%
+\input{outputs/adjust}
+%
+The first line reports a logarithmic transformation and the orders
+$(1,0,0)(0,1,0)_4$. The caller can recover the regression variables,
+mean decision and estimates from \code{fit.preprocessing}.
+The local helper \code{values()} requires a unique match in
+\code{result.finals} for each pair of labels. It retrieves the adjusted
+observations and forecasts of the original series. The program checks
+their start dates and lengths before exporting the full vectors. The
+printed values are the last adjustment and first forecast.
+
+The program then repeats the fixed-order \code{RSA0} calculation in
+\proglang{C++}. Changing its frequency to two raises \code{std::invalid_argument}
+with the message \code{estimate_tramo_tr0: frequency must be 4 or 12}.
+The program tests this failure as well. The core owns estimation,
+selection within the preset, extraction and validation of the frequency.
+The interfaces convert dates, expose missingness and organize results.
+The analyst decides when to run selection again.
+
 \begin{figure}[t!]
 \centering
 \includegraphics[width=\linewidth]{figures/revisions.pdf}
@@ -233,7 +319,7 @@ is higher. The two panels have different time spans.}
 \label{fig:gas}
 \end{figure}
 
-The \proglang{Python} call sets the frequency and start explicitly.
+Returning to \code{RSA0}, the \proglang{Python} call sets the frequency and start explicitly.
 For a quarterly TRAMO/SEATS fit the argument \code{start_month} takes
 a quarter number from one to four. In contrast, the component rows of
 \code{merged} store the first calendar month of the quarter. For example,
@@ -281,15 +367,24 @@ eight-quarter revision is a decrease of 26.64 for 1979~Q4. The maximum
 at four quarters is larger. An individual estimate need not move
 monotonically as later observations replace forecasts.
 
-This is a retrospective experiment. Truncating one historical series
-holds the raw values fixed and omits corrections that might have been
-made between actual releases. Its overlapping samples also give dependent
-revisions. The ordinary moving average coefficient of the full-sample
-fit is $-0.999994$ in the convention of Equation~\ref{eq:regarima},
-close to the invertibility boundary. Together with the changing seasonal
-amplitude, this warrants investigating the transformation and model
-before adopting this specification for publication. The experiment
-illustrates the revision calculation without ranking models.
+The increasing seasonal amplitude suggests trying logarithms.
+We keep the same 32 targets, horizons and airline orders. Both fits
+return adjusted consumption on the original scale, so the revisions
+remain in millions of therms.
+%
+\input{outputs/sensitivity}
+%
+The ordinary moving average coefficient moves away from the
+invertibility boundary, from $-0.999994$ to $-0.921757$ in the convention
+of Equation~\ref{eq:regarima}. Mean absolute revisions fall at every
+horizon. At eight quarters the mean falls from 9.58 to 8.40, yet the
+largest absolute revision rises from 26.64 to 29.25. An office seeking
+small revisions on average and one concerned with the largest revision
+could therefore prefer different scales.
+
+This retrospective experiment holds raw values fixed and omits
+corrections made between actual releases. The overlapping samples
+also give dependent revisions.
 
 \section{Updating a monthly adjustment}\label{sec:refresh}
 
@@ -325,15 +420,24 @@ sample. The largest absolute change in any adjusted value from that
 fit was $3.76\times 10^{-8}$ thousand passengers. Small numerical
 differences from re-estimation alone cannot explain the April result.
 
-The corresponding \proglang{Python} call performs a fresh selection.
-\proglang{Python} indices start at zero, so the April 1960 value has index 135.
+Printing the initial \proglang{R} fit gives three lines.
+The result of \code{summary(initial)} includes the likelihood,
+forecast horizon and unrounded diagnostic probabilities in
+\code{p_values}. The command \code{plot(initial)} overlays the input and
+adjustment on their original scale. These methods also apply to automatic
+X-13 and TRAMO/SEATS fits.
+
+In \proglang{Python} we pass the initial fit to the refresh function and
+the original preset to the selection function. Both calls re-estimate
+the coefficients. Index 135 denotes April 1960.
 %
 \input{outputs/air_py}
 %
-The entire adjusted vector agrees with the fresh \proglang{R} fit.
-Calling the same preset a second time would be an inappropriate way
-to implement a policy that preserves last year's structure. The
-\proglang{Python} interface examined here does not expose that operation.
+The two interfaces select the same calendar terms and agree on all
+144 adjusted observations under each policy. An analyst switching
+languages can therefore reproduce either series in this example.
+The choice of update policy still changes the April estimate by
+7.5802 thousand passengers.
 
 \subsection{Checks at the language boundary}
 
@@ -565,7 +669,15 @@ grades and a separate absolute tolerance for numerical differences.
 \input{outputs/validation}
 %
 All 1,512 WK grades and 936 overall grades agree
-(Table~\ref{tab:grades}). In particular the 177 and 161 severe overall
+(Table~\ref{tab:grades}). A second check matches the individual
+grades used to form the summary by series, preset and diagnostic
+name. It verifies that the two implementations score the same tests.
+All 17,736 available individual grades agree, including the 1,512 WK
+grades. This check uses the internal summary inputs of the supplied
+\pkg{persephone3} revision. The display rules in the public table can
+differ from those used to form the summary.
+
+The 177 and 161 severe overall
 grades are agreements on a diagnostic warning. Treating every match
 as a favorable result for the fitted series would obscure these cases.
 For 154 of the 177 TRAMO/SEATS fits graded severe, all three WK grades
@@ -592,54 +704,159 @@ as independent trials. This panel is a regression test against a specified
 implementation. It provides no estimate of the probability of agreement
 on new data, and it does not address the calibration of the tests.
 
-\clearpage
+\subsection{Screening a release and investigating a warning}
+
+An office preparing a release must distinguish an unsuccessful
+calculation from a successful fit that warrants review. We take the
+58 monthly series observed from January 2005 through December 2025
+and put them in the named list \code{monthly}. We add one all-zero
+series to exercise the failure path. This artificial input is separate
+from the reference panel. We run a common preset and retain each
+outcome even when another series fails.
+%
+\input{outputs/screen}
+%
+In this illustrative policy, 14 series proceed to routine checks and
+44 are held for review. The analyst must investigate the source of the
+all-zero input before rerunning it. A successful fit alone never
+authorizes publication. To see why, consider Austrian air passengers
+under \code{rsa1}, one of the 154 severe cases with three good WK grades.
+%
+\input{outputs/severe}
+%
+The probabilities 0.9604, 0.4245 and 0.5630 give no warning about the
+two variances or the cross-correlation. The rows labelled
+\code{Combined test} here concern residual calendar effects.
+The last window defaults to the full span, so those rows repeat the
+same tests.
+
+The display marks both trading-day probabilities below 0.01 as
+\code{Severe}. In the overall calculation for this preset the cutoff
+for \code{Severe} is 0.001. The adjusted series ($p=0.007922$) receives
+\code{Bad}, while the irregular component ($p=0.0008031$) receives
+\code{Severe}. The latter alone determines the overall warning. All
+four separate combined seasonality checks receive \code{Good}.
+
+For this series we would inspect the adjustment by day composition of
+the month, check the holiday calendar and repeat the trading-day tests
+on a shorter recent span. We would compare a specification
+with calendar regressors against the current fit, including the revisions
+it induces, before authorizing a change. The script records the hold
+and reason, series identifier, end date, preset, execution status and
+grade in \code{outputs/release.csv}. These counts describe the review
+queue. Measuring elapsed computing time would say little about the time
+analysts need to resolve the warnings.
+
+\subsection{Levels, forecasts and limits of agreement}
+
+A grade discards information about numerical differences.
+Table~\ref{tab:independent} compares six fits with results produced
+directly by the \proglang{JDemetra+} 3.9.0 kernels. We include the
+quarterly example, the fresh passenger selection, the severe Austrian
+case, the Cyprus case closest to a cutoff and two industrial series
+with automatic model selection. We compare every adjusted observation
+and point forecast of the original series. The reference fits use the
+same inputs and presets without any parameters supplied by \pkg{Kalos}.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{@{}llrlrr@{}}
+\hline
+Series & Preset & Orders & Scale & Adjusted & Forecasts \\ \hline
+\input{outputs/independent}
+\end{tabular}
+\caption{Six independent comparisons. T denotes TRAMO/SEATS and X
+denotes X-13. The six digits give $p,d,q,P,D,Q$ in order. The last two
+columns count observations on the original scale. UK gas is quarterly
+and the other series are monthly.}
+\label{tab:independent}
+\end{table}
+
+The two implementations agree on the six orders, log transformation
+decision, frequency, start and length for every pair of vectors. This
+checks specific model choices. It does not imply equality of every
+regression coefficient. For a native vector $a$ and reference vector
+$b$, we compute
+\[
+  D(a,b) = \frac{\max_i |a_i-b_i|}{\max(1,\max_i |b_i|)} .
+\]
+The largest $D$ among the six adjustments (1,260 observations) is
+$2.49\times10^{-14}$ for Austrian air passengers. Among the six forecast
+vectors (104 observations) it is $5.91\times10^{-13}$ for German
+industrial production. The replication checks each vector against
+$10^{-8}$. The six selected cases illustrate the comparison, and their
+maxima do not bound discrepancies on other series.
+
+We also test two cases outside Table~\ref{tab:grades}. To exercise the
+unfavorable tail of the irregular variance test we deliberately selected
+a synthetic monthly series with a strong oscillation of period 2.01
+months. The script supplies the formula and the 108 observations.
+Under \code{RSA0} both implementations give $p=0.00061036$ to the
+precision shown and grade the irregular variance \code{Bad}. Selection
+for this result makes it a test of the classification rule, unsuitable
+for estimating its rejection rate.
+
+For the 18 observations on air passengers in Kosovo from January 2025
+through June 2026, the native \code{RSA0} calculation returns 18 finite
+adjusted values. The reference kernel returns no valid fit. Without
+a second estimate we cannot assess agreement or infer that the
+short series supports a reliable adjustment.
+
 \section{Replication and scope}\label{sec:rep}
 
-The replication materials include the source for each example, the
-input validation patch for \pkg{pykalos}, the resulting transcripts,
-and the figures. After installing the packages as described in
-\code{README.md}, run the following command from the manuscript directory.
+The supplementary archive contains the manuscript, all four source
+trees, the input data, reference results, executable examples and
+generated output. Verify the SHA-256 digest and extract into an empty
+directory as described in the accompanying \code{README.md}. With the
+listed build tools and dependencies installed, run the following from
+the extraction directory.
 %
 \begin{Code}
-Rscript --vanilla code.R
+bash kalos/paper/jss/replicate.sh
 \end{Code}
 %
-The driver compiles the standalone filter example, starts a separate
-\proglang{Python} process, compares the results in double precision,
-and recreates the two figures and the diagnostic table. It ends with
-\code{sessionInfo()}. All series used in the three applications are
-distributed with \proglang{R}. The larger validation requires the
-\code{tools/seats-quality} directory in the \pkg{persephone3} source
-distribution. It is excluded from the installed package. The archived
-comparison can be run without a network connection or a \proglang{Java}
-installation.
+This builds the software in a project directory and invokes
+\code{Rscript --vanilla code.R} in the manuscript directory.
+The driver compiles the two standalone examples, starts a separate
+\proglang{Python} process, fits the series and regenerates the figures,
+tables, release record and console transcripts. The three historical
+applications use data distributed with \proglang{R}. The reference panel
+uses files in \code{tools/seats-quality} in the \pkg{persephone3} source
+tree. Running the comparisons from the supplied data requires no
+\proglang{Java} installation. Optional instructions describe how to
+regenerate the reference results independently.
 
 We used \proglang{R} 4.6.2 and \proglang{Python} 3.12.16 on an
-Arm-based macOS system. The standalone library was built from revision
-\code{41a8775}. The bindings in \pkg{rkalos} (\code{8d6e0fe}) and
-\pkg{pykalos} (\code{2861b96} with the accompanying input validation
-changes) contain the same core sources at revision \code{75d7b8b}.
-The \pkg{persephone3} source is revision \code{7b1a5ba} of
-\code{rkalos_backend}. The replication uses the linear algebra libraries
-configured by \proglang{R} for \pkg{rkalos} and \pkg{OpenBLAS} 0.3.34
-\citep{openblas} for the standalone program and \pkg{pykalos}. We
-requested one worker per calculation.
+Arm-based macOS system. The archive uses \pkg{Kalos} revision
+\code{382f39b} with the revised paper, \pkg{rkalos} revision
+\code{61cdb76} with the supplied fit inspection methods,
+\pkg{pykalos} revision \code{3e35eec} and \pkg{persephone3} revision
+\code{7b1a5ba} from the \code{rkalos_backend} branch. Both bindings contain core
+revision \code{75d7b8b}. Its computational sources are identical to
+those in the standalone build. We used the BLAS and LAPACK libraries
+shipped with \proglang{R} for \pkg{rkalos}, and \pkg{OpenBLAS} 0.3.34
+\citep{openblas} for the standalone examples and \pkg{pykalos}.
+We requested one worker per calculation.
 
-Across the two language interfaces we compared 108 adjusted gas levels,
-eight forecasts, eight forecast standard errors, three WK probabilities,
-and 144 adjusted passenger levels. All 271 pairs were numerically equal
-before rounding. This result is specific to the series, outputs, and
-builds described here. Changing a linear algebra library can alter the
-rounding of intermediate sums and, near a decision boundary, the
-selected model. The comparison tests interfaces to shared numerical
-code. The archived grades provide a separate comparison against a
-different implementation.
+Across \proglang{R} and \proglang{Python} we compared 108 adjusted gas
+levels, eight forecasts, eight forecast standard errors, three WK
+probabilities and two sets of 144 adjusted passenger levels. All 415
+pairs were equal before display rounding. The standalone program also
+matched the 108 adjusted gas levels and eight forecasts in \proglang{R}
+under each of \code{RSA0} and \code{RSAfull}, giving 232 equal pairs.
+These checks exercise transfers of shared calculations across languages.
+The comparisons in Section~\ref{sec:validation} use a separate numerical
+implementation.
 
-Both bindings support batches of standard specifications.
-\proglang{R} also accepts dated external regressors and controls for
-estimation spans and interventions. \proglang{Python} supports built-in
-calendar selection and regression likelihoods, but its high-level fits
-lack the full external design and structure-preserving update.
+Exact equality is the default for the interface checks. A different
+linear algebra library can alter rounding and occasionally change a
+model decision. The script records the session, revisions and linear
+algebra libraries before testing the values and prints these details
+on a numerical mismatch. For investigation on another platform, the
+optional \code{portable} mode permits an absolute difference up to
+$10^{-10}\max(1,|x|)$ for an interface value with \proglang{R} result
+$x$. It still reports the exact counts. The checks on dates, model
+choices, grades and independent reference vectors remain unchanged.
 
 \section{Discussion}\label{sec:discussion}
 

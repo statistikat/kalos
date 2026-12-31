@@ -1,6 +1,6 @@
 NA NA 1 2 2 2 1 NA NA
 [717.13, 728.64, 736.94, 739.77]
-472.5261
+480.1063 472.5261
 -952.991751
 Mapping rejected
 3.12.16 {'version': '0.1.0', 'commit': '75d7b8b907dd3e984164c703749be64eff65ece4', 'provider': 'OpenBLAS', 'provider_linkage': 'external', 'provider_version': 'OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP neoversen1 MAX_THREADS=56', 'blas_integer_bits': 32, 'openmp': True}

@@ -1,0 +1,22 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> monthly$zero <- monthly[[1]] * 0
+R> batch <- perBatch(list = monthly, method = "tramoseats",
++                    template = "rsa1", backend = "native")
+R> invisible(batch$run(stop_on_error = FALSE))
+R> audit <- batch$outcomes
+R> audit$grade <- NA_character_
+R> for (i in which(audit$status == "success")) {
++    tab <- getQualityTable(batch$components[[audit$component[i]]])
++    audit$grade[i] <- tab$Status[tab$Item == "Total quality"]
++  }
+R> audit$action <- ifelse(audit$status != "success", "repair",
++                  ifelse(audit$grade == "Good", "routine", "review"))
+R> print(table(audit$action))
+\end{CodeInput}
+\begin{CodeOutput}
+
+ repair  review routine
+      1      44      14
+\end{CodeOutput}
+\end{CodeChunk}

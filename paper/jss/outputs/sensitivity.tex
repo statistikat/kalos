@@ -1,0 +1,21 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> logfit <- rkalos::native_tramoseats_fit(
++    UKgas, "RSA0", forecast = 8L, control = list(transform = "log"))
+R> loglevels <- sapply(c(0, 1, 4, 8), function(h)
++    vapply(origins, at_end, numeric(1), h = h,
++           control = list(transform = "log")))
+R> logchanges <- loglevels[, 2:4] - loglevels[, 1]
+R> colnames(logchanges) <- colnames(changes)
+R> print(round(c(level = gas$model$theta, log = logfit$model$theta), 6))
+R> print(round(rbind(mean_abs = colMeans(abs(logchanges)),
++                    max_abs = apply(abs(logchanges), 2, max)), 2))
+\end{CodeInput}
+\begin{CodeOutput}
+    level       log
+-0.999994 -0.921757
+           one  four eight
+mean_abs  5.30  8.23  8.40
+max_abs  17.27 27.01 29.25
+\end{CodeOutput}
+\end{CodeChunk}

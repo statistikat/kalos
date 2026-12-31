@@ -14,6 +14,16 @@ stopifnot(gas$status == "ok", gas$mode == "additive")
 writeLines(sprintf("%.17g", UKgas), "outputs/gas.txt")
 print(round(tail(cbind(raw = UKgas, sa = gas$finalSA), 4), 2))
 # END gas
+# The C++ example also requests automatic TRAMO model selection.
+selected <- rkalos::native_tramoseats_fit(UKgas, "RSAfull", forecast = 8L)
+stopifnot(selected$status == "ok", isTRUE(selected$model$log),
+          identical(unname(selected$model$orders), c(1L, 0L, 0L, 0L, 1L, 0L)),
+          identical(tsp(selected$finalSA), tsp(UKgas)))
+fc <- selected$merged
+idx <- which(fc$component == "Series" & fc$information == "Forecast")
+stopifnot(length(idx) == 1L)
+selected_fc <- fc$values[[idx]]
+stopifnot(length(selected_fc) == 8L)
 # BEGIN forecast
 tab <- gas$merged
 pick <- tab$component == "Series" & tab$information == "Forecast"
@@ -38,9 +48,10 @@ print(gas$model[c("orders", "theta", "btheta", "mean_coefficient")])
 
 # An expanding sample with a common start. Index 69 is 1977 Q1.
 # BEGIN revisions
-at_end <- function(i, h) {
+at_end <- function(i, h, control = list()) {
   vintage <- window(UKgas, end = time(UKgas)[i + h])
-  fit <- rkalos::native_tramoseats_fit(vintage, "RSA0", forecast = 8L)
+  fit <- rkalos::native_tramoseats_fit(vintage, "RSA0", forecast = 8L,
+                                       control = control)
   stopifnot(fit$status == "ok")
   as.numeric(fit$finalSA[i])
 }
@@ -58,10 +69,30 @@ stopifnot(all(is.finite(changes)), nrow(changes) == 32L,
 print(time(UKgas)[origins[which.max(abs(changes[, 3]))]])
 print(changes[which.max(abs(changes[, 3])), 3])
 
+# BEGIN sensitivity
+logfit <- rkalos::native_tramoseats_fit(
+  UKgas, "RSA0", forecast = 8L, control = list(transform = "log"))
+loglevels <- sapply(c(0, 1, 4, 8), function(h)
+  vapply(origins, at_end, numeric(1), h = h,
+         control = list(transform = "log")))
+logchanges <- loglevels[, 2:4] - loglevels[, 1]
+colnames(logchanges) <- colnames(changes)
+print(round(c(level = gas$model$theta, log = logfit$model$theta), 6))
+print(round(rbind(mean_abs = colMeans(abs(logchanges)),
+                  max_abs = apply(abs(logchanges), 2, max)), 2))
+# END sensitivity
+stopifnot(logfit$mode == "multiplicative",
+          identical(gas$model$orders, logfit$model$orders),
+          loglevels[32, 4] == logfit$finalSA[100],
+          all(is.finite(logchanges)), all(loglevels > 0),
+          all(colMeans(abs(logchanges)) < colMeans(abs(changes))),
+          max(abs(logchanges[, 3])) > max(abs(changes[, 3])))
+
 # A second experiment holds the full data fixed and varies the update rule.
 # BEGIN refresh
 old <- window(AirPassengers, end = c(1959, 12))
 initial <- rkalos::native_x13_estimated_fit(old, "RSA2c")
+print(initial)
 locked <- rkalos::native_x13_refresh(AirPassengers, initial)
 fresh <- rkalos::native_x13_estimated_fit(AirPassengers, "RSA2c")
 stopifnot(fresh$status == "available")
@@ -81,6 +112,20 @@ print(replay_error)
 stopifnot(replay_error < 1e-5)
 print(round(c(locked = locked$adjusted[136], fresh = fresh$finalSA[136],
               mad = mean(abs(delta))), 4))
+
+# Exercise the registered methods. A summary keeps its unrounded p-values.
+snapshot <- summary(initial)
+print(snapshot)
+stopifnot(inherits(snapshot, "summary.rkalos_fit"),
+          length(snapshot$p_values) > 0L, snapshot$n == length(old))
+plot_initial <- function() {
+  pdf("build/initial.pdf", width = 6, height = 4)
+  on.exit(dev.off())
+  shown <- plot(initial)
+  stopifnot(identical(tsp(shown), tsp(old)),
+            identical(as.numeric(shown[, "Adjusted"]), as.numeric(initial$finalSA)))
+}
+plot_initial()
 
 # A two-panel plot using distinct line styles and a common time axis per panel.
 plot_gas <- function() {

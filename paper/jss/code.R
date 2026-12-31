@@ -7,34 +7,65 @@ options(prompt = "R> ", continue = "+  ", width = 74, useFancyQuotes = FALSE)
 if ("knitr" %in% loadedNamespaces()) knitr::opts_chunk$set(error = FALSE)
 for (d in c("build", "outputs", "figures")) dir.create(d, showWarnings = FALSE)
 source("examples/listings.R")
+mode <- match.arg(Sys.getenv("KALOS_REPLICATION_MODE", "exact"), c("exact", "portable"))
+python <- Sys.getenv("PYTHON", "python3")
+core <- rkalos::core_version()
+environment_file <- "build/environment.txt"
+writeLines(c(paste("Comparison mode", mode), capture.output(sessionInfo()),
+             capture.output(str(core))), environment_file)
+# In a non-interactive run also report the environment for early failures,
+# including a build, length or model mismatch before the numeric comparison.
+if (!interactive() && !"knitr" %in% loadedNamespaces()) {
+  options(error = function() {
+    writeLines(readLines(environment_file), stderr())
+    quit(save = "no", status = 1L, runLast = FALSE)
+  })
+}
+probe <- "import sys, pykalos; print(sys.version.split()[0], pykalos.core_version())"
+py_build <- run(python, c("-B", "-c", shQuote(probe)))
+cat(py_build, "\n", file = environment_file, append = TRUE)
 stopifnot(packageVersion("rkalos") == "0.9.1",
           packageVersion("persephone3") == "0.1.0")
-core <- rkalos::core_version()
-stopifnot(core$commit == "75d7b8b907dd3e984164c703749be64eff65ece4")
+stopifnot(core$commit == "75d7b8b907dd3e984164c703749be64eff65ece4",
+          any(grepl(core$commit, py_build, fixed = TRUE)))
 
-#' ## Centered quarterly filter
+#' ## Gas consumption and air passengers in R
+#' Generate dated input vectors before invoking either independent process.
+#+ series
+series <- run_r("series")
+
+#' ## Centered quarterly filter and complete adjustment
 #' Use an installed C++ library, independent of both bindings.
 #+ cpp
 print(core[c("version", "commit", "provider", "blas_integer_bits")])
-invisible(run("cmake", c("-S", "examples/cpp", "-B", "build/cpp",
+invisible(run("cmake", c("-S", "examples/cpp", "-B", "build/cpp", "-Ukalos_DIR",
                          "-DCMAKE_BUILD_TYPE=Release")))
 invisible(run("cmake", c("--build", "build/cpp", "--config", "Release")))
 invisible(run("ctest", c("--test-dir", "build/cpp", "-C", "Release",
                          "--output-on-failure")))
-exe <- if (.Platform$OS.type == "windows") "trend.exe" else "trend"
-candidates <- file.path(c("build/cpp", "build/cpp/Release"), exe)
-cpp <- run(candidates[file.exists(candidates)][1L], character())
+executable <- function(name) {
+  exe <- if (.Platform$OS.type == "windows") paste0(name, ".exe") else name
+  paths <- file.path(c("build/cpp", "build/cpp/Release"), exe)
+  stopifnot(any(file.exists(paths)))
+  paths[file.exists(paths)][1L]
+}
+cpp <- run(executable("trend"), character())
 stopifnot(identical(cpp, "NA NA 1 2 2 2 1 NA NA"))
-writeLines(cpp, "outputs/cpp.txt")
 writeLines(cpp)
 src <- readLines("examples/cpp/trend.cpp")
 listing("trend", sub("^    ", "", src[region(src, "trend")]), cpp)
+adjust <- run(executable("adjust"), c("outputs/gas.txt", "build/gas-cpp.txt"))
+writeLines(adjust)
+cat(adjust, sep = "\n", file = environment_file, append = TRUE)
+stopifnot(length(adjust) == 4L, adjust[1] == "log 100 010",
+          grepl("frequency must be 4 or 12", adjust[3]),
+          grepl("382f39ba837a7edc74ecf94d36d1f0cbed94b346", adjust[4], fixed = TRUE))
+src <- readLines("examples/cpp/adjust.cpp")
+listing("adjust", sub("^    ", "", src[region(src, "adjust")]), adjust[1:2])
+writeLines(c(cpp, adjust), "outputs/cpp.txt")
 
-#' ## Gas consumption and air passengers
-#' The R program creates inputs for an independent Python process.
-#+ series
-series <- run_r("series")
-python <- Sys.getenv("PYTHON", "python3")
+#' ## Gas consumption and air passengers in Python
+#+ python
 py <- run(python, c("-B", "examples/series.py"))
 writeLines(py)
 writeLines(py, "outputs/python.txt")
@@ -52,22 +83,42 @@ for (i in seq_along(blocks)) {
 #+ comparison
 expected <- with(series, list(gas_sa = gas$finalSA, forecasts = point,
                               errors = se, probabilities = moments[, "p_value"],
-                              air_sa = fresh$finalSA))
+                              air_locked = locked$adjusted, air_fresh = fresh$finalSA))
 n <- lengths(expected)
-stopifnot(sum(n) == 271L, file.size("build/python.bin") == sum(n) * 8)
+stopifnot(sum(n) == 415L, file.size("build/python.bin") == sum(n) * 8)
 reference <- unlist(lapply(expected, as.numeric), use.names = FALSE)
 values <- readBin("build/python.bin", "double", n = sum(n), endian = "little")
+cpp_values <- scan("build/gas-cpp.txt", quiet = TRUE)
+stopifnot(length(cpp_values) == 232L)
+values <- c(values, cpp_values)
+reference <- c(reference, reference[seq_len(116)], series$selected$finalSA, series$selected_fc)
+n <- c(n, cpp_gas_sa = 108L, cpp_forecasts = 8L,
+       cpp_selected_sa = 108L, cpp_selected_fc = 8L)
 err <- abs(values - reference)
 groups <- factor(rep(names(n), n), levels = names(n))
 comparison <- data.frame(count = n, equal = as.vector(tapply(err == 0, groups, sum)),
                          max_abs = as.vector(tapply(err, groups, max)))
 print(comparison)
 writeLines(capture.output(print(comparison)), "outputs/comparison.txt")
-stopifnot(all(is.finite(err)))
+limit <- if (mode == "exact") 0 else 1e-10 * pmax(1, abs(reference))
+if (any(!is.finite(err)) || any(!is.finite(reference)) || any(err > limit)) {
+  if (interactive() || "knitr" %in% loadedNamespaces())
+    writeLines(readLines(environment_file), stderr())
+  stop("Comparison failed in ", mode,
+       " mode. See outputs/comparison.txt and build/environment.txt")
+}
 
 #' ## Direct and indirect seasonal adjustment
 #+ hierarchy
 hierarchy <- run_r("hierarchy")
+
+#' ## Screen a release and trace a severe result
+#+ screen
+batch <- run_r("batch")
+
+#' ## Independent adjusted levels, forecasts, orders and edge cases
+#+ independent
+independent <- run_r("independent")
 
 #' ## JDemetra+ 3.9.0 reference panel
 #' Fit all 936 cases afresh. Input and reference files come from the
@@ -84,9 +135,8 @@ with(panel, {
   writeLines(c(body, "\\hline"), "outputs/grades.tex")
   stopifnot(all(rows[, c("Error", "Undefined")] == 0))
 })
-# Defer the exact comparison until the independent panel has finished.
-# Preserve the observed differences in outputs/comparison.txt on other builds.
-if (any(err != 0)) stop("R/Python differences found. See outputs/comparison.txt")
 #' ## Session information
 #+ session
 sessionInfo()
+cat(capture.output(sessionInfo()), sep = "\n", file = environment_file, append = TRUE)
+cat("Comparison mode", mode, "passed\n")

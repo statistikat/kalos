@@ -1,0 +1,24 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+const auto fit = run_tramo_seats_rsafull_at_frequency(
+    gas, 1960, 1, 0, 8, 4);
+const auto& model = fit.preprocessing;
+const auto& result = fit.decomposition;
+if (model.status != "available" ||
+    result.extraction.fact("status") != "ok")
+    throw std::runtime_error("TRAMO/SEATS failed");
+const auto& o = model.orders;
+std::cout << (model.log ? "log " : "level ")
+          << o.p << o.d << o.q << " " << o.bp << o.bd << o.bq << '\n';
+const auto& sa = values(result,
+    seats_component::seasonally_adjusted, seats_information::value);
+const auto& fc = values(result,
+    seats_component::series, seats_information::forecast);
+std::cout << std::fixed << std::setprecision(2)
+          << sa.values.at(107) << " " << fc.values.at(0) << '\n';
+\end{CodeInput}
+\begin{CodeOutput}
+log 100 010
+720.64 1229.15
+\end{CodeOutput}
+\end{CodeChunk}

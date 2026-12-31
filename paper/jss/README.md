@@ -1,109 +1,137 @@
 # Seasonal Adjustment with Kalos in C++, R, and Python
 
-[Read the paper](article.pdf) · [LaTeX source](article.tex) · [Replication output](code.html)
+The manuscript, editable source and standalone replication report are `article.pdf`, `article.tex` and `code.html` in `kalos/paper/jss`. The paper is an anonymous working manuscript. The supplied archive contains all four source trees and all reference data used by the paper. No Git checkouts, Python patch or Java installation are needed for the native analysis.
 
-The paper uses the Journal of Statistical Software article class. This is an anonymous working manuscript. The byline, affiliation, contact details and publication metadata have deliberately been left for the authors. The PDF carries no journal masthead or assigned publication information.
+## Start with the archive
 
-## Contents
+Download `kalos-jss-replication.tar.xz` and its matching `.sha256` file from the supplementary materials. Run the following in their directory, using a new extraction directory. The first check verifies the download. The second checks every supplied file **before** the analysis rewrites the output files. On Linux, `sha256sum -c` also works.
 
-- [code.R](code.R) compiles and tests the C++ example, runs both language interfaces, compares the results before rounding, reproduces the applications and validates all 936 reference fits. It finishes with session information.
-- [examples](examples) contains the source programs, including the plotting code. [outputs](outputs) contains generated console output, inputs transferred between languages and LaTeX listings. The listings come from marked regions of executed source. [figures](figures) contains the two vector graphics.
-- [report.R](report.R) runs the full replication through the knitr spin processor and converts the resulting Markdown to a standalone HTML report using Pandoc.
-- [references.bib](references.bib) is the bibliography. The unmodified [jss.cls](jss.cls) and [jss.bst](jss.bst) come from the [JSS article template](https://www.jstatsoft.org/public/journals/1/jss-article-tex.zip), class 3.6 dated April 28, 2026. They retain their GPL-2 or GPL-3 notices. [COPYING](COPYING) contains the GPL-3 text. The archive used here had SHA-256 digest 40cf0004a961d53e0d66c0490f8313dbb07a0699b714b6f13cca2783a1baa274.
-- [pykalos-inputs.patch](pykalos-inputs.patch) records the source and regression tests for the Python input checks. The accompanying replication archive already contains the corrected Python tree.
+~~~sh
+shasum -a 256 -c kalos-jss-replication.tar.xz.sha256
+mkdir kalos-replication
+tar -xJf kalos-jss-replication.tar.xz -C kalos-replication
+cd kalos-replication
+shasum -a 256 -c SHA256SUMS > verified.log && tail -1 verified.log
+~~~
 
-## Versions and files
+### Build requirements
 
-Use the four source directories side by side. Keep this directory at `kalos/paper/jss`. Full source revisions matter because version numbers alone do not identify the experimental builds.
-
-| Directory | Version | Source |
-|---|---|---|
-| kalos | 0.1.0 | [41a87751bfa0f32412e2a08c088dd91bbe59f5fe](https://github.com/statistikat/kalos/tree/41a87751bfa0f32412e2a08c088dd91bbe59f5fe) |
-| rkalos | 0.9.1 | [8d6e0fe7b94e16352d735e14a5b9fabcdab3d04e](https://github.com/statistikat/rkalos/tree/8d6e0fe7b94e16352d735e14a5b9fabcdab3d04e) |
-| pykalos | 0.1.0 | [2861b967ecdbd7ce2bc7515e9ddc7442f8262d3e](https://github.com/statistikat/pykalos/tree/2861b967ecdbd7ce2bc7515e9ddc7442f8262d3e) with the supplied patch |
-| persephone3 | 0.1.0 | [7b1a5ba61ea199b7252574a5853ebf8677c44b34](https://github.com/statistikat/persephone3/tree/7b1a5ba61ea199b7252574a5853ebf8677c44b34) from the rkalos_backend branch |
-
-Both language bindings vendor Kalos 75d7b8b907dd3e984164c703749be64eff65ece4. Its source tree is identical to 41a8775. The archived Eurostat data, JDemetra+ 3.9.0 reference grades and instructions for independent regeneration are in [the Persephone3 source tree](../../../persephone3/tools/seats-quality/README.md). The installed R package excludes these files. Set PERSEPHONE3_SRC to the absolute path of a different source tree if necessary. Neither the live network nor Java is needed after setup.
-
-## Software setup
-
-The tested platform was macOS 27.0.1 on Apple silicon, R 4.6.2 with its configured BLAS and LAPACK, Python 3.12.16 and OpenBLAS 0.3.34. The standalone library and the Python extension require a C++17 compiler and LP64 OpenBLAS with CBLAS and LAPACKE. Use CMake 3.20 or newer. The test machine used Homebrew LLVM. Set CXX and OpenBLAS_ROOT to local installation paths. On a machine with system discovery, both can be omitted. On macOS an example is
+The reference run used Apple silicon, macOS 27.0.1, R 4.6.2 with its shipped BLAS and LAPACK, Python 3.12.16 and LP64 OpenBLAS 0.3.34. Use Bash, CMake 3.20 or newer, a C++17 compiler, OpenBLAS with CBLAS and LAPACKE, Python 3.10 or newer with venv and pip, and an R package toolchain including the Fortran libraries required by R. We used Homebrew LLVM and OpenBLAS for the standalone and Python builds. On macOS with these tools installed, set
 
 ~~~sh
 export CXX="$(brew --prefix llvm)/bin/clang++"
 export OpenBLAS_ROOT="$(brew --prefix openblas)"
+export PATH="$(brew --prefix llvm)/bin:$PATH"
+export CMAKE_ARGS="-DOpenMP_omp_LIBRARY=$(brew --prefix libomp)/lib/libomp.dylib"
 ~~~
 
-Run the following setup commands in the directory containing the four source trees. For an **unmodified** pykalos checkout at 2861b96 only, first run the following command. Skip it with the replication archive or the corrected local source.
+These variables are optional when CMake finds the compiler and libraries directly. The Python wheel in the reference run uses the same Homebrew libomp as OpenBLAS. Without the last setting, automatic detection can leave Python's OpenMP support disabled. This flag appears in the transcript even for a single worker. The standalone library is built without Kalos OpenMP regions.
+
+The reference macOS R 4.6.2 build used a project Makevars file to select R's shipped Fortran libraries and enable the OpenMP probe. Use this example only with that layout. For other toolchains see `rkalos/README.md`. This leaves the user's Makevars unchanged.
 
 ~~~sh
-patch -d pykalos -p1 < kalos/paper/jss/pykalos-inputs.patch
+mkdir -p build
+printf '%s\n' 'SHLIB_OPENMP_CXXFLAGS = -fopenmp' \
+  'FLIBS = -L$(R_HOME)/lib -lgfortran.5 -lquadmath.0 -lm' > build/Makevars
+export R_MAKEVARS_USER="$PWD/build/Makevars"
 ~~~
 
-Build an installed standalone library for the C++ example. Keep the environment variable in the shell that runs the replication.
+R must have the dependencies from Imports, Depends and LinkingTo of both local packages. The following optional step installs missing CRAN dependencies in a project library. It skips the local packages, optional Java packages and the remote version listed in the application metadata.
 
 ~~~sh
-export CMAKE_PREFIX_PATH="$PWD/build/kalos-prefix"
-cmake -S kalos -B build/core -DCMAKE_BUILD_TYPE=Release \
-  -DKALOS_BUILD_TESTS=OFF -DKALOS_OPENMP=OFF \
-  -DKALOS_REVISION=41a87751bfa0f32412e2a08c088dd91bbe59f5fe \
-  -DCMAKE_INSTALL_PREFIX="$CMAKE_PREFIX_PATH"
-cmake --build build/core --config Release --parallel 4
-cmake --install build/core --config Release
+mkdir -p build/cran
+export R_LIBS="$PWD/build/cran${R_LIBS:+:$R_LIBS}"
+Rscript --vanilla -e '
+  fields <- c("Imports", "Depends", "LinkingTo")
+  deps <- unlist(lapply(c("rkalos", "persephone3"), function(p) {
+    d <- read.dcf(file.path(p, "DESCRIPTION"), fields = fields)
+    strsplit(paste(na.omit(as.vector(d)), collapse = ","), ",")[[1L]]
+  }))
+  pkgs <- setdiff(trimws(sub("[(].*$", "", deps)), c("", "R", "rkalos"))
+  missing <- setdiff(pkgs, rownames(installed.packages()))
+  if (length(missing)) install.packages(missing, lib = .libPaths()[1],
+    repos = "https://cloud.r-project.org")'
 ~~~
 
-The Python example needs only the Python standard library and pykalos. Use an isolated environment, with Python 3.10 or later. If needed, set CMAKE_ARGS to pass the OpenBLAS root to the Python build.
+### One command from the extraction directory
 
 ~~~sh
-python3 -m venv build/venv
-export PYTHON="$PWD/build/venv/bin/python"
-"$PYTHON" -m pip install ./pykalos
+bash kalos/paper/jss/replicate.sh
 ~~~
 
-Use an R library with the packages listed in the Imports and LinkingTo fields of both DESCRIPTION files. R needs a working package compilation toolchain and Rcpp. The following optional setup installs missing dependencies from CRAN and the two local packages into a project library. An existing installation of the pinned versions works directly.
+This builds a standalone Kalos library, installs the local Python package in a fresh virtual environment and installs `rkalos` followed by `persephone3` in a project R library. All builds go under `kalos/paper/jss/build`. The script requests one worker per calculation. It then runs `Rscript --vanilla code.R` from the paper directory. Keep both project libraries ahead of older installations. Build dependencies may require network access. The comparisons use only local inputs.
+
+For an offline build with the R dependencies already present, set `BUILDER_PYTHON` to an absolute Python path with pip, `scikit-build-core>=0.10` and `pybind11>=2.13` installed. This selects the tested route using `pip wheel --no-build-isolation --no-index`. For example, with an appropriately provisioned interpreter run
 
 ~~~sh
-mkdir -p build/R
-export R_LIBS_USER="$PWD/build/R"
-Rscript --vanilla -e 'options(repos = c(CRAN = "https://cloud.r-project.org"))
-  if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
-  for (p in c("rkalos", "persephone3")) {
-    remotes::install_deps(p, dependencies = NA, upgrade = "never")
-    remotes::install_local(p, dependencies = FALSE, upgrade = "never",
-                           build_vignettes = FALSE)
-  }'
+BUILDER_PYTHON="$(command -v python3)" bash kalos/paper/jss/replicate.sh
 ~~~
 
-## Replication
-
-From the same shell run
+The optional `build` argument stops after installation. Use `check` to rerun the analysis with the existing build, or `report` to execute it through knitr and regenerate `code.html` with Pandoc. For a PDF-only build use the included outputs, figures, BibTeX, Latin Modern and latexmk.
 
 ~~~sh
-export KALOS_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-export VECLIB_MAXIMUM_THREADS=1
+bash kalos/paper/jss/replicate.sh check
+bash kalos/paper/jss/replicate.sh report
 cd kalos/paper/jss
-Rscript --vanilla code.R
-~~~
-
-The script creates a local build directory and regenerates the files in outputs and figures. It uses no random simulation. Expect the following results on the tested platform.
-
-| Check | Expected result |
-|---|---|
-| Quarterly centered filter | NA NA 1 2 2 2 1 NA NA in all three languages |
-| Matched R and Python values | 271 of 271 exactly equal before rounding |
-| Mean absolute revision after eight quarters | 9.58 million therms |
-| April 1960 retained structure minus fresh selection | 7.5802 thousand passengers |
-| Opposite monthly changes, full sample | 14 of 71 |
-| November to December 1976 change using data through 1976 | +1.10 direct and +5.99 indirect |
-| Same change using data through 1979 | +112.58 direct and −55.47 indirect |
-| Exact matches to archived diagnostic grades | 1,512 individual WK and 936 overall |
-| Largest absolute WK probability difference | About 9.34 × 10⁻⁷, below 2 × 10⁻⁶ |
-
-Exact cross-language equality is deliberately checked. If another compiler or linear algebra provider changes the last bits, the script reports the maximum absolute difference per group in outputs/comparison.txt and runs the independent hierarchy and reference checks before failing. No tolerance is used to classify grades. The archived data contain no unfavorable irregular-variance grades.
-
-To regenerate the HTML report instead of running the plain driver, install the R package knitr and Pandoc, then run the first command below. Rebuild the paper with the second command using a TeX installation with Latin Modern, amsmath, BibTeX and latexmk. The supplied listings and figures also allow a PDF-only build without running any analysis.
-
-~~~sh
-Rscript --vanilla report.R
 latexmk -pdf -interaction=nonstopmode -halt-on-error article.tex
 ~~~
+
+## Expected results
+
+The following paths are relative to the manuscript directory. Listings under `outputs` come from marked regions in the executed examples. The two vector graphics are in `figures`.
+
+| Check | Expected on the reference platform |
+|---|---|
+| Quarterly centered filter | NA NA 1 2 2 2 1 NA NA in three languages |
+| R and Python | 415 of 415 equal, including both 144-month policies |
+| R and standalone C++ | 232 of 232 equal across RSA0 and RSAfull, each with 108 adjustments and eight forecasts |
+| UK gas, mean absolute revision after eight quarters | 9.58 million therms in levels and 8.40 after the log fit |
+| UK gas, largest absolute revision after eight quarters | 26.64 and 29.25 million therms |
+| April 1960, retained structure and fresh selection | 480.1063 and 472.5261 thousand passengers |
+| Opposite monthly changes in the full mortality sample | 14 of 71 |
+| November to December 1976 change using data through 1976 | +1.10 direct and +5.99 indirect |
+| Same change using data through 1979 | +112.58 direct and −55.47 indirect |
+| Illustrative screening in `outputs/release.csv` | 14 routine, 44 review and one artificial input error |
+| Independent full vectors in `outputs/independent.txt` | 1,260 adjusted observations and 104 original-series forecasts across six cases |
+| Independent classification | 17,736 individual grades including 1,512 WK, plus 936 overall, all equal |
+| Largest absolute WK probability difference | About 9.34 × 10⁻⁷, below 2 × 10⁻⁶ |
+| Separate checks | Bad irregular variance on a synthetic input, 18 native values with no paired fit for Kosovo |
+
+Exact equality before display rounding is the default across the three interfaces. `outputs/comparison.txt` gives counts and maximum absolute differences. `build/environment.txt` records the R session and BLAS, the two binding revisions and the standalone build. A comparison failure prints diagnostic information and returns a nonzero exit status. For exploratory comparisons on other platforms only, prefix the check command with `KALOS_REPLICATION_MODE=portable`. This still reports exact counts and permits at most `1e-10 * max(1, abs(R value))` per cross-language number. Both modes require identical grades, calendar and model decisions. Independent vectors use the peak-scaled bound of 1e-8 defined in Section 6.
+
+## Independent references
+
+The historical applications use R datasets. Eurostat input data, attribution, filters and the original grade generator are in `persephone3/tools/seats-quality`. Both passenger counts and unadjusted production indices were retrieved on 30 November 2026. `examples/reference/kosovo.tsv` contains the 18 dated observations for the excluded geography XK from the same passenger series. The screening example restricts the panel to the 58 series covering 2005–2025. The artificial all-zero series, synthetic signal and Kosovo are excluded from the agreement counts.
+
+The public quality table uses different thresholds for some display rows. The audit in `examples/reference/grades.R` uses the pinned internal `diagnostic_metrics()` to compare the set of defined grades and each grade supplied to the summary. It maps internal keys to the JDemetra+ labels in `individual.tsv`. The `Combined test` dashboard rows in the Austrian example refer to calendar effects. Only the irregular trading-day grade is Severe in the underlying summary.
+
+`Independent.java` produces `jd39.tsv` from raw inputs, including the fresh X-13 passenger selection. The X-13 API names RSA2 and RSA5 correspond to RSA2c and RSA5c here. Numeric reference vectors and the C++ transfer use hexadecimal floating-point text to preserve the significand. R and Python transfer results as little-endian binary64. For the irregular-variance stress case, `examples/independent.R` checks the formula against the supplied hexadecimal observations. An exploratory search varied sample length, oscillation amplitude and period and stopped at the first finite irregular-variance probability below 0.004. This is a deliberately selected adverse example.
+
+To regenerate the reference data optionally, use JDK 21 with the JDemetra+ **3.9.0** toolkit, SA, TRAMO/SEATS and X-13 API and core JARs and dependencies on the classpath. We used the `java/*` directories in rjd3jars, rjd3tramoseats and rjd3x13. Run after generating the two input files with the native driver, from `kalos/paper/jss`. On other platforms compare the parsed values using the numerical limits above if final bits differ. The commands below test the exact reference capture.
+
+~~~sh
+p=../../../persephone3
+java -cp "$CLASSPATH" examples/reference/Independent.java "$p" > build/jd39.tsv
+cmp examples/reference/jd39.tsv build/jd39.tsv
+java -cp "$CLASSPATH" examples/reference/FullGrades.java "$p" > build/individual.tsv
+cmp examples/reference/individual.tsv build/individual.tsv
+(cd "$p/tools/seats-quality" && java -cp "$CLASSPATH" Reference.java) > build/grades.tsv
+cmp "$p/tools/seats-quality/grades.tsv" build/grades.tsv
+~~~
+
+## Exact sources
+
+The archive is the replication source. These base revisions identify upstream code as of 31 December 2026. The SHA-256 manifest also covers the revised manuscript and R inspection methods, which a checkout of the base revisions alone would omit.
+
+| Source | Version | Upstream base and included changes |
+|---|---|---|
+| Kalos | 0.1.0 | [382f39ba837a7edc74ecf94d36d1f0cbed94b346](https://github.com/statistikat/kalos/tree/382f39ba837a7edc74ecf94d36d1f0cbed94b346) plus this revised paper and replication |
+| rkalos | 0.9.1 | [61cdb7670222c460e2037c6aa02bcea9849e5687](https://github.com/statistikat/rkalos/tree/61cdb7670222c460e2037c6aa02bcea9849e5687) plus the registered print, summary and plot methods, tests and documentation |
+| pykalos | 0.1.0 | [3e35eec4279f40a8b5debcbaaa5780c663126a20](https://github.com/statistikat/pykalos/tree/3e35eec4279f40a8b5debcbaaa5780c663126a20) |
+| persephone3 | 0.1.0 | [7b1a5ba61ea199b7252574a5853ebf8677c44b34](https://github.com/statistikat/persephone3/tree/7b1a5ba61ea199b7252574a5853ebf8677c44b34) on `rkalos_backend` |
+
+Both bindings embed [75d7b8b907dd3e984164c703749be64eff65ece4](https://github.com/statistikat/kalos/tree/75d7b8b907dd3e984164c703749be64eff65ece4). All changes between this revision and the standalone base are confined to the paper directory. Both stock input validation and refresh are built into the supplied pykalos.
+
+For maintainers, `bundle.py` creates the compressed archive, its external checksum and the internal manifest from four adjacent Git working trees. Run `python3 kalos/paper/jss/bundle.py /path/outside/repos/kalos-jss-replication.tar.xz` after reviewing the working trees. It includes local revisions and untracked, non-ignored files.
+
+The unmodified `jss.cls` and `jss.bst` come from the [JSS article template](https://www.jstatsoft.org/public/journals/1/jss-article-tex.zip), class 3.6 dated April 28, 2026. They retain their GPL-2 or GPL-3 notices. `COPYING` contains GPL-3. The template archive had SHA-256 digest `40cf0004a961d53e0d66c0490f8313dbb07a0699b714b6f13cca2783a1baa274`.

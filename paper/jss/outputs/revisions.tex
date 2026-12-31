@@ -1,8 +1,9 @@
 \begin{CodeChunk}
 \begin{CodeInput}
-R> at_end <- function(i, h) {
+R> at_end <- function(i, h, control = list()) {
 +    vintage <- window(UKgas, end = time(UKgas)[i + h])
-+    fit <- rkalos::native_tramoseats_fit(vintage, "RSA0", forecast = 8L)
++    fit <- rkalos::native_tramoseats_fit(vintage, "RSA0", forecast = 8L,
++                                         control = control)
 +    stopifnot(fit$status == "ok")
 +    as.numeric(fit$finalSA[i])
 +  }

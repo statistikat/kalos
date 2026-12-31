@@ -256,38 +256,11 @@
 Seasonal Adjustment with Kalos</h1>
 <p>Run this script from the paper/jss directory. The README describes
 the package revisions, build dependencies and environment variables.</p>
-<h2 id="centered-quarterly-filter">Centered quarterly filter</h2>
-<p>Use an installed C++ library, independent of both bindings.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(core[<span class="fu">c</span>(<span class="st">&quot;version&quot;</span>, <span class="st">&quot;commit&quot;</span>, <span class="st">&quot;provider&quot;</span>, <span class="st">&quot;blas_integer_bits&quot;</span>)])</span></code></pre></div>
-<pre><code>## $version
-## [1] &quot;0.1.0&quot;
-## 
-## $commit
-## [1] &quot;75d7b8b907dd3e984164c703749be64eff65ece4&quot;
-## 
-## $provider
-## [1] &quot;R-configured BLAS/LAPACK&quot;
-## 
-## $blas_integer_bits
-## [1] 32</code></pre>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">run</span>(<span class="st">&quot;cmake&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;-S&quot;</span>, <span class="st">&quot;examples/cpp&quot;</span>, <span class="st">&quot;-B&quot;</span>, <span class="st">&quot;build/cpp&quot;</span>,</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>                         <span class="st">&quot;-DCMAKE_BUILD_TYPE=Release&quot;</span>)))</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">run</span>(<span class="st">&quot;cmake&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;--build&quot;</span>, <span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;--config&quot;</span>, <span class="st">&quot;Release&quot;</span>)))</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">run</span>(<span class="st">&quot;ctest&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;--test-dir&quot;</span>, <span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;-C&quot;</span>, <span class="st">&quot;Release&quot;</span>,</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>                         <span class="st">&quot;--output-on-failure&quot;</span>)))</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>exe <span class="ot">&lt;-</span> <span class="cf">if</span> (.Platform<span class="sc">$</span>OS.type <span class="sc">==</span> <span class="st">&quot;windows&quot;</span>) <span class="st">&quot;trend.exe&quot;</span> <span class="cf">else</span> <span class="st">&quot;trend&quot;</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>candidates <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">c</span>(<span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;build/cpp/Release&quot;</span>), exe)</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>cpp <span class="ot">&lt;-</span> <span class="fu">run</span>(candidates[<span class="fu">file.exists</span>(candidates)][<span class="dv">1</span><span class="dt">L</span>], <span class="fu">character</span>())</span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">identical</span>(cpp, <span class="st">&quot;NA NA 1 2 2 2 1 NA NA&quot;</span>))</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(cpp, <span class="st">&quot;outputs/cpp.txt&quot;</span>)</span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(cpp)</span></code></pre></div>
-<pre><code>## NA NA 1 2 2 2 1 NA NA</code></pre>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>src <span class="ot">&lt;-</span> <span class="fu">readLines</span>(<span class="st">&quot;examples/cpp/trend.cpp&quot;</span>)</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="fu">listing</span>(<span class="st">&quot;trend&quot;</span>, <span class="fu">sub</span>(<span class="st">&quot;^    &quot;</span>, <span class="st">&quot;&quot;</span>, src[<span class="fu">region</span>(src, <span class="st">&quot;trend&quot;</span>)]), cpp)</span></code></pre></div>
-<h2 id="gas-consumption-and-air-passengers">Gas consumption and air
-passengers</h2>
-<p>The R program creates inputs for an independent Python process.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>series <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;series&quot;</span>)</span></code></pre></div>
+<h2 id="gas-consumption-and-air-passengers-in-r">Gas consumption and air
+passengers in R</h2>
+<p>Generate dated input vectors before invoking either independent
+process.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>series <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;series&quot;</span>)</span></code></pre></div>
 <pre><code>## NA NA 1 2 2 2 1 NA NA
 ##            raw     sa
 ## 1986 Q1 1163.9 717.13
@@ -327,6 +300,14 @@ passengers</h2>
 ## [1] 1979.75
 ##     eight 
 ## -26.63864 
+##     level       log 
+## -0.999994 -0.921757 
+##            one  four eight
+## mean_abs  5.30  8.23  8.40
+## max_abs  17.27 27.01 29.25
+## X-13 (RSA2c)  available
+## 132 monthly observations from 1949-01 to 1959-12
+## ARIMA(0,1,1)(0,1,1)[12]  multiplicative decomposition
 ## [1] &quot;td&quot;
 ## [1] &quot;td&quot;     &quot;easter&quot;
 ##         Jan    Feb    Mar    Apr    May    Jun    Jul    Aug    Sep
@@ -335,52 +316,125 @@ passengers</h2>
 ## 1960 -0.604 -0.383 -0.781
 ## [1] 3.75907e-08
 ##   locked    fresh      mad 
-## 480.1063 472.5261   0.6439</code></pre>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>python <span class="ot">&lt;-</span> <span class="fu">Sys.getenv</span>(<span class="st">&quot;PYTHON&quot;</span>, <span class="st">&quot;python3&quot;</span>)</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>py <span class="ot">&lt;-</span> <span class="fu">run</span>(python, <span class="fu">c</span>(<span class="st">&quot;-B&quot;</span>, <span class="st">&quot;examples/series.py&quot;</span>))</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(py)</span></code></pre></div>
+## 480.1063 472.5261   0.6439 
+## X-13 (RSA2c)  available
+## 132 monthly observations from 1949-01 to 1959-12
+## ARIMA(0,1,1)(0,1,1)[12]  multiplicative decomposition
+## Calendar terms 1   Outliers 1
+## Log likelihood 241.9
+## Forecast periods 12
+##                            p-value
+## Ljung-Box                   0.5466
+## Doornik-Hansen              0.7356
+## Trading days in adjustment  0.2585</code></pre>
+<h2 id="centered-quarterly-filter-and-complete-adjustment">Centered
+quarterly filter and complete adjustment</h2>
+<p>Use an installed C++ library, independent of both bindings.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(core[<span class="fu">c</span>(<span class="st">&quot;version&quot;</span>, <span class="st">&quot;commit&quot;</span>, <span class="st">&quot;provider&quot;</span>, <span class="st">&quot;blas_integer_bits&quot;</span>)])</span></code></pre></div>
+<pre><code>## $version
+## [1] &quot;0.1.0&quot;
+## 
+## $commit
+## [1] &quot;75d7b8b907dd3e984164c703749be64eff65ece4&quot;
+## 
+## $provider
+## [1] &quot;R-configured BLAS/LAPACK&quot;
+## 
+## $blas_integer_bits
+## [1] 32</code></pre>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">run</span>(<span class="st">&quot;cmake&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;-S&quot;</span>, <span class="st">&quot;examples/cpp&quot;</span>, <span class="st">&quot;-B&quot;</span>, <span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;-Ukalos_DIR&quot;</span>,</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>                         <span class="st">&quot;-DCMAKE_BUILD_TYPE=Release&quot;</span>)))</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">run</span>(<span class="st">&quot;cmake&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;--build&quot;</span>, <span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;--config&quot;</span>, <span class="st">&quot;Release&quot;</span>)))</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">run</span>(<span class="st">&quot;ctest&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;--test-dir&quot;</span>, <span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;-C&quot;</span>, <span class="st">&quot;Release&quot;</span>,</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>                         <span class="st">&quot;--output-on-failure&quot;</span>)))</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>executable <span class="ot">&lt;-</span> <span class="cf">function</span>(name) {</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  exe <span class="ot">&lt;-</span> <span class="cf">if</span> (.Platform<span class="sc">$</span>OS.type <span class="sc">==</span> <span class="st">&quot;windows&quot;</span>) <span class="fu">paste0</span>(name, <span class="st">&quot;.exe&quot;</span>) <span class="cf">else</span> name</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>  paths <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">c</span>(<span class="st">&quot;build/cpp&quot;</span>, <span class="st">&quot;build/cpp/Release&quot;</span>), exe)</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">stopifnot</span>(<span class="fu">any</span>(<span class="fu">file.exists</span>(paths)))</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>  paths[<span class="fu">file.exists</span>(paths)][<span class="dv">1</span><span class="dt">L</span>]</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>cpp <span class="ot">&lt;-</span> <span class="fu">run</span>(<span class="fu">executable</span>(<span class="st">&quot;trend&quot;</span>), <span class="fu">character</span>())</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">identical</span>(cpp, <span class="st">&quot;NA NA 1 2 2 2 1 NA NA&quot;</span>))</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(cpp)</span></code></pre></div>
+<pre><code>## NA NA 1 2 2 2 1 NA NA</code></pre>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>src <span class="ot">&lt;-</span> <span class="fu">readLines</span>(<span class="st">&quot;examples/cpp/trend.cpp&quot;</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="fu">listing</span>(<span class="st">&quot;trend&quot;</span>, <span class="fu">sub</span>(<span class="st">&quot;^    &quot;</span>, <span class="st">&quot;&quot;</span>, src[<span class="fu">region</span>(src, <span class="st">&quot;trend&quot;</span>)]), cpp)</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>adjust <span class="ot">&lt;-</span> <span class="fu">run</span>(<span class="fu">executable</span>(<span class="st">&quot;adjust&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;outputs/gas.txt&quot;</span>, <span class="st">&quot;build/gas-cpp.txt&quot;</span>))</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(adjust)</span></code></pre></div>
+<pre><code>## log 100 010
+## 720.64 1229.15
+## estimate_tramo_tr0: frequency must be 4 or 12
+## Kalos 0.1.0 382f39ba837a7edc74ecf94d36d1f0cbed94b346</code></pre>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(adjust, <span class="at">sep =</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>, <span class="at">file =</span> environment_file, <span class="at">append =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">length</span>(adjust) <span class="sc">==</span> <span class="dv">4</span><span class="dt">L</span>, adjust[<span class="dv">1</span>] <span class="sc">==</span> <span class="st">&quot;log 100 010&quot;</span>,</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>          <span class="fu">grepl</span>(<span class="st">&quot;frequency must be 4 or 12&quot;</span>, adjust[<span class="dv">3</span>]),</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>          <span class="fu">grepl</span>(<span class="st">&quot;382f39ba837a7edc74ecf94d36d1f0cbed94b346&quot;</span>, adjust[<span class="dv">4</span>], <span class="at">fixed =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>src <span class="ot">&lt;-</span> <span class="fu">readLines</span>(<span class="st">&quot;examples/cpp/adjust.cpp&quot;</span>)</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="fu">listing</span>(<span class="st">&quot;adjust&quot;</span>, <span class="fu">sub</span>(<span class="st">&quot;^    &quot;</span>, <span class="st">&quot;&quot;</span>, src[<span class="fu">region</span>(src, <span class="st">&quot;adjust&quot;</span>)]), adjust[<span class="dv">1</span><span class="sc">:</span><span class="dv">2</span>])</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(<span class="fu">c</span>(cpp, adjust), <span class="st">&quot;outputs/cpp.txt&quot;</span>)</span></code></pre></div>
+<h2 id="gas-consumption-and-air-passengers-in-python">Gas consumption
+and air passengers in Python</h2>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>py <span class="ot">&lt;-</span> <span class="fu">run</span>(python, <span class="fu">c</span>(<span class="st">&quot;-B&quot;</span>, <span class="st">&quot;examples/series.py&quot;</span>))</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(py)</span></code></pre></div>
 <pre><code>## NA NA 1 2 2 2 1 NA NA
 ## [717.13, 728.64, 736.94, 739.77]
-## 472.5261
+## 480.1063 472.5261
 ## -952.991751
 ## Mapping rejected
 ## 3.12.16 {&#39;version&#39;: &#39;0.1.0&#39;, &#39;commit&#39;: &#39;75d7b8b907dd3e984164c703749be64eff65ece4&#39;, &#39;provider&#39;: &#39;OpenBLAS&#39;, &#39;provider_linkage&#39;: &#39;external&#39;, &#39;provider_version&#39;: &#39;OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP neoversen1 MAX_THREADS=56&#39;, &#39;blas_integer_bits&#39;: 32, &#39;openmp&#39;: True}</code></pre>
-<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(py, <span class="st">&quot;outputs/python.txt&quot;</span>)</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">identical</span>(py[<span class="dv">1</span>], cpp), <span class="fu">identical</span>(<span class="fu">readLines</span>(<span class="st">&quot;outputs/series.txt&quot;</span>)[<span class="dv">1</span>], cpp),</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>          <span class="fu">any</span>(<span class="fu">grepl</span>(core<span class="sc">$</span>commit, py, <span class="at">fixed =</span> <span class="cn">TRUE</span>)))</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>src <span class="ot">&lt;-</span> <span class="fu">readLines</span>(<span class="st">&quot;examples/series.py&quot;</span>)</span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>blocks <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;filter_py&quot;</span>, <span class="st">&quot;gas_py&quot;</span>, <span class="st">&quot;air_py&quot;</span>, <span class="st">&quot;coefficients&quot;</span>)</span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (i <span class="cf">in</span> <span class="fu">seq_along</span>(blocks)) {</span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>  x <span class="ot">&lt;-</span> src[<span class="fu">region</span>(src, blocks[i])]</span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">listing</span>(blocks[i], <span class="fu">paste0</span>(<span class="fu">ifelse</span>(<span class="fu">startsWith</span>(x, <span class="st">&quot; &quot;</span>), <span class="st">&quot;... &quot;</span>, <span class="st">&quot;&gt;&gt;&gt; &quot;</span>), x), py[i])</span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(py, <span class="st">&quot;outputs/python.txt&quot;</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">identical</span>(py[<span class="dv">1</span>], cpp), <span class="fu">identical</span>(<span class="fu">readLines</span>(<span class="st">&quot;outputs/series.txt&quot;</span>)[<span class="dv">1</span>], cpp),</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>          <span class="fu">any</span>(<span class="fu">grepl</span>(core<span class="sc">$</span>commit, py, <span class="at">fixed =</span> <span class="cn">TRUE</span>)))</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>src <span class="ot">&lt;-</span> <span class="fu">readLines</span>(<span class="st">&quot;examples/series.py&quot;</span>)</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>blocks <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;filter_py&quot;</span>, <span class="st">&quot;gas_py&quot;</span>, <span class="st">&quot;air_py&quot;</span>, <span class="st">&quot;coefficients&quot;</span>)</span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (i <span class="cf">in</span> <span class="fu">seq_along</span>(blocks)) {</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>  x <span class="ot">&lt;-</span> src[<span class="fu">region</span>(src, blocks[i])]</span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">listing</span>(blocks[i], <span class="fu">paste0</span>(<span class="fu">ifelse</span>(<span class="fu">startsWith</span>(x, <span class="st">&quot; &quot;</span>), <span class="st">&quot;... &quot;</span>, <span class="st">&quot;&gt;&gt;&gt; &quot;</span>), x), py[i])</span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div>
 <h2 id="numerical-comparisons-before-display-rounding">Numerical
 comparisons before display rounding</h2>
 <p>Use absolute differences and report exactly equal pairs for each
 group.</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>expected <span class="ot">&lt;-</span> <span class="fu">with</span>(series, <span class="fu">list</span>(<span class="at">gas_sa =</span> gas<span class="sc">$</span>finalSA, <span class="at">forecasts =</span> point,</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>                              <span class="at">errors =</span> se, <span class="at">probabilities =</span> moments[, <span class="st">&quot;p_value&quot;</span>],</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>                              <span class="at">air_sa =</span> fresh<span class="sc">$</span>finalSA))</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">lengths</span>(expected)</span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">sum</span>(n) <span class="sc">==</span> <span class="dv">271</span><span class="dt">L</span>, <span class="fu">file.size</span>(<span class="st">&quot;build/python.bin&quot;</span>) <span class="sc">==</span> <span class="fu">sum</span>(n) <span class="sc">*</span> <span class="dv">8</span>)</span>
-<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>reference <span class="ot">&lt;-</span> <span class="fu">unlist</span>(<span class="fu">lapply</span>(expected, as.numeric), <span class="at">use.names =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>values <span class="ot">&lt;-</span> <span class="fu">readBin</span>(<span class="st">&quot;build/python.bin&quot;</span>, <span class="st">&quot;double&quot;</span>, <span class="at">n =</span> <span class="fu">sum</span>(n), <span class="at">endian =</span> <span class="st">&quot;little&quot;</span>)</span>
-<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>err <span class="ot">&lt;-</span> <span class="fu">abs</span>(values <span class="sc">-</span> reference)</span>
-<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>groups <span class="ot">&lt;-</span> <span class="fu">factor</span>(<span class="fu">rep</span>(<span class="fu">names</span>(n), n), <span class="at">levels =</span> <span class="fu">names</span>(n))</span>
-<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>comparison <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">count =</span> n, <span class="at">equal =</span> <span class="fu">as.vector</span>(<span class="fu">tapply</span>(err <span class="sc">==</span> <span class="dv">0</span>, groups, sum)),</span>
-<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>                         <span class="at">max_abs =</span> <span class="fu">as.vector</span>(<span class="fu">tapply</span>(err, groups, max)))</span>
-<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(comparison)</span></code></pre></div>
-<pre><code>##               count equal max_abs
-## gas_sa          108   108       0
-## forecasts         8     8       0
-## errors            8     8       0
-## probabilities     3     3       0
-## air_sa          144   144       0</code></pre>
-<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(<span class="fu">capture.output</span>(<span class="fu">print</span>(comparison)), <span class="st">&quot;outputs/comparison.txt&quot;</span>)</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">all</span>(<span class="fu">is.finite</span>(err)))</span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>expected <span class="ot">&lt;-</span> <span class="fu">with</span>(series, <span class="fu">list</span>(<span class="at">gas_sa =</span> gas<span class="sc">$</span>finalSA, <span class="at">forecasts =</span> point,</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>                              <span class="at">errors =</span> se, <span class="at">probabilities =</span> moments[, <span class="st">&quot;p_value&quot;</span>],</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>                              <span class="at">air_locked =</span> locked<span class="sc">$</span>adjusted, <span class="at">air_fresh =</span> fresh<span class="sc">$</span>finalSA))</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">lengths</span>(expected)</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">sum</span>(n) <span class="sc">==</span> <span class="dv">415</span><span class="dt">L</span>, <span class="fu">file.size</span>(<span class="st">&quot;build/python.bin&quot;</span>) <span class="sc">==</span> <span class="fu">sum</span>(n) <span class="sc">*</span> <span class="dv">8</span>)</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>reference <span class="ot">&lt;-</span> <span class="fu">unlist</span>(<span class="fu">lapply</span>(expected, as.numeric), <span class="at">use.names =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>values <span class="ot">&lt;-</span> <span class="fu">readBin</span>(<span class="st">&quot;build/python.bin&quot;</span>, <span class="st">&quot;double&quot;</span>, <span class="at">n =</span> <span class="fu">sum</span>(n), <span class="at">endian =</span> <span class="st">&quot;little&quot;</span>)</span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>cpp_values <span class="ot">&lt;-</span> <span class="fu">scan</span>(<span class="st">&quot;build/gas-cpp.txt&quot;</span>, <span class="at">quiet =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">length</span>(cpp_values) <span class="sc">==</span> <span class="dv">232</span><span class="dt">L</span>)</span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a>values <span class="ot">&lt;-</span> <span class="fu">c</span>(values, cpp_values)</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a>reference <span class="ot">&lt;-</span> <span class="fu">c</span>(reference, reference[<span class="fu">seq_len</span>(<span class="dv">116</span>)], series<span class="sc">$</span>selected<span class="sc">$</span>finalSA, series<span class="sc">$</span>selected_fc)</span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">c</span>(n, <span class="at">cpp_gas_sa =</span> <span class="dv">108</span><span class="dt">L</span>, <span class="at">cpp_forecasts =</span> <span class="dv">8</span><span class="dt">L</span>,</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a>       <span class="at">cpp_selected_sa =</span> <span class="dv">108</span><span class="dt">L</span>, <span class="at">cpp_selected_fc =</span> <span class="dv">8</span><span class="dt">L</span>)</span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a>err <span class="ot">&lt;-</span> <span class="fu">abs</span>(values <span class="sc">-</span> reference)</span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a>groups <span class="ot">&lt;-</span> <span class="fu">factor</span>(<span class="fu">rep</span>(<span class="fu">names</span>(n), n), <span class="at">levels =</span> <span class="fu">names</span>(n))</span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a>comparison <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">count =</span> n, <span class="at">equal =</span> <span class="fu">as.vector</span>(<span class="fu">tapply</span>(err <span class="sc">==</span> <span class="dv">0</span>, groups, sum)),</span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a>                         <span class="at">max_abs =</span> <span class="fu">as.vector</span>(<span class="fu">tapply</span>(err, groups, max)))</span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(comparison)</span></code></pre></div>
+<pre><code>##                 count equal max_abs
+## gas_sa            108   108       0
+## forecasts           8     8       0
+## errors              8     8       0
+## probabilities       3     3       0
+## air_locked        144   144       0
+## air_fresh         144   144       0
+## cpp_gas_sa        108   108       0
+## cpp_forecasts       8     8       0
+## cpp_selected_sa   108   108       0
+## cpp_selected_fc     8     8       0</code></pre>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(<span class="fu">capture.output</span>(<span class="fu">print</span>(comparison)), <span class="st">&quot;outputs/comparison.txt&quot;</span>)</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>limit <span class="ot">&lt;-</span> <span class="cf">if</span> (mode <span class="sc">==</span> <span class="st">&quot;exact&quot;</span>) <span class="dv">0</span> <span class="cf">else</span> <span class="dv">1</span>e<span class="sc">-</span><span class="dv">10</span> <span class="sc">*</span> <span class="fu">pmax</span>(<span class="dv">1</span>, <span class="fu">abs</span>(reference))</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">any</span>(<span class="sc">!</span><span class="fu">is.finite</span>(err)) <span class="sc">||</span> <span class="fu">any</span>(<span class="sc">!</span><span class="fu">is.finite</span>(reference)) <span class="sc">||</span> <span class="fu">any</span>(err <span class="sc">&gt;</span> limit)) {</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">interactive</span>() <span class="sc">||</span> <span class="st">&quot;knitr&quot;</span> <span class="sc">%in%</span> <span class="fu">loadedNamespaces</span>())</span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">writeLines</span>(<span class="fu">readLines</span>(environment_file), <span class="fu">stderr</span>())</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">stop</span>(<span class="st">&quot;Comparison failed in &quot;</span>, mode,</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>       <span class="st">&quot; mode. See outputs/comparison.txt and build/environment.txt&quot;</span>)</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div>
 <h2 id="direct-and-indirect-seasonal-adjustment">Direct and indirect
 seasonal adjustment</h2>
-<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>hierarchy <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;hierarchy&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>hierarchy <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;hierarchy&quot;</span>)</span></code></pre></div>
 <pre><code>##     peak  direct indirect    gap mean_abs_gap opposite
 ##  1976-12 2278.72  2031.98 246.74        61.88       14
 ##   label      agg logTransform       arimaMdl nOutliers TotalQ tdTest
@@ -398,12 +452,48 @@ seasonal adjustment</h2>
 ## 1977 115.04   113.20
 ## 1978  30.81    27.90
 ## 1979 112.58   -55.47</code></pre>
+<h2 id="screen-a-release-and-trace-a-severe-result">Screen a release and
+trace a severe result</h2>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>batch <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;batch&quot;</span>)</span></code></pre></div>
+<pre><code>## 
+##  repair  review routine 
+##       1      44      14 
+##                                        Item     Value Status
+## 1                             Total quality    Severe Severe
+## 12                                 TD in SA    Severe Severe
+## 13                      Combined test on SA  0.007922 Severe
+## 14        Combined test on SA (last window)  0.007922 Severe
+## 15               Combined test on irregular 0.0008031 Severe
+## 16 Combined test on irregular (last window) 0.0008031 Severe
+## 18                     WK seasonal variance    0.9604   Good
+## 19                    WK irregular variance    0.4245   Good
+## 20        WK seasonal-irregular correlation     0.563   Good
+##              td_sa       td_irregular        combined_sa 
+##              &quot;Bad&quot;           &quot;Severe&quot;             &quot;Good&quot; 
+## combined_irregular 
+##             &quot;Good&quot;</code></pre>
+<h2
+id="independent-adjusted-levels-forecasts-orders-and-edge-cases">Independent
+adjusted levels, forecasts, orders and edge cases</h2>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>independent <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;independent&quot;</span>)</span></code></pre></div>
+<pre><code>##          n_sa n_fc     err_sa     err_fc
+## gas       108    8 0.0000e+00 0.0000e+00
+## air       144   12 1.1556e-15 5.4240e-15
+## austria   252   24 2.4890e-14 0.0000e+00
+## cyprus    252   24 0.0000e+00 0.0000e+00
+## industry  252   24 3.9041e-15 0.0000e+00
+## germany   252   12 1.1590e-14 5.9128e-13
+##         native      reference 
+## 0.000610363548 0.000610363548 
+## [1] &quot;Bad&quot;
+## Kosovo RSA0, native fit available, no valid reference fit. Excluded from counts.</code></pre>
 <h2 id="jdemetra-3.9.0-reference-panel">JDemetra+ 3.9.0 reference
 panel</h2>
 <p>Fit all 936 cases afresh. Input and reference files come from the
 Persephone3 source checkout. The fits require no Java process.</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>panel <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;validation&quot;</span>)</span></code></pre></div>
-<pre><code>##                     Good Uncertain Bad Severe Error Undefined Matched   N
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>panel <span class="ot">&lt;-</span> <span class="fu">run_r</span>(<span class="st">&quot;validation&quot;</span>)</span></code></pre></div>
+<pre><code>## Matched individual grades including WK: 17736 
+##                     Good Uncertain Bad Severe Error Undefined Matched   N
 ## Seasonal variance    465        27  12      0     0         0     504 504
 ## Irregular variance   504         0   0      0     0         0     504 504
 ## Cross-correlation    496         8   0      0     0         0     504 504
@@ -420,25 +510,22 @@ Persephone3 source checkout. The fits require no Java process.</p>
 ## p = 0.0493688638205441
 ##   severe_all_good good_bad_seasonal 
 ##               154                 2</code></pre>
-<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">with</span>(panel, {</span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(base<span class="sc">::</span><span class="fu">table</span>(<span class="fu">sub</span>(<span class="st">&quot;/.*&quot;</span>, <span class="st">&quot;&quot;</span>, inputs<span class="sc">$</span>id)))</span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>  durations <span class="ot">&lt;-</span> <span class="fu">lengths</span>(<span class="fu">strsplit</span>(<span class="fu">trimws</span>(inputs<span class="sc">$</span>values), <span class="st">&quot;[[:space:]]+&quot;</span>))</span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="fu">sum</span>(inputs<span class="sc">$</span>year <span class="sc">==</span> <span class="dv">2005</span> <span class="sc">&amp;</span> inputs<span class="sc">$</span>month <span class="sc">==</span> <span class="dv">1</span> <span class="sc">&amp;</span> durations <span class="sc">==</span> <span class="dv">252</span>))</span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>  mat <span class="ot">&lt;-</span> rows[, <span class="fu">c</span>(<span class="st">&quot;Good&quot;</span>, <span class="st">&quot;Uncertain&quot;</span>, <span class="st">&quot;Bad&quot;</span>, <span class="st">&quot;Severe&quot;</span>, <span class="st">&quot;Matched&quot;</span>, <span class="st">&quot;N&quot;</span>)]</span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>  body <span class="ot">&lt;-</span> <span class="fu">sprintf</span>(<span class="st">&quot;%s &amp; %d &amp; %d &amp; %d &amp; %d &amp; %d/%d </span><span class="sc">\\\\</span><span class="st">&quot;</span>, <span class="fu">rownames</span>(mat),</span>
-<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>                  mat[, <span class="dv">1</span>], mat[, <span class="dv">2</span>], mat[, <span class="dv">3</span>], mat[, <span class="dv">4</span>], mat[, <span class="dv">5</span>], mat[, <span class="dv">6</span>])</span>
-<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">writeLines</span>(<span class="fu">c</span>(body, <span class="st">&quot;</span><span class="sc">\\</span><span class="st">hline&quot;</span>), <span class="st">&quot;outputs/grades.tex&quot;</span>)</span>
-<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">stopifnot</span>(<span class="fu">all</span>(rows[, <span class="fu">c</span>(<span class="st">&quot;Error&quot;</span>, <span class="st">&quot;Undefined&quot;</span>)] <span class="sc">==</span> <span class="dv">0</span>))</span>
-<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>})</span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">with</span>(panel, {</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(base<span class="sc">::</span><span class="fu">table</span>(<span class="fu">sub</span>(<span class="st">&quot;/.*&quot;</span>, <span class="st">&quot;&quot;</span>, inputs<span class="sc">$</span>id)))</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>  durations <span class="ot">&lt;-</span> <span class="fu">lengths</span>(<span class="fu">strsplit</span>(<span class="fu">trimws</span>(inputs<span class="sc">$</span>values), <span class="st">&quot;[[:space:]]+&quot;</span>))</span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="fu">sum</span>(inputs<span class="sc">$</span>year <span class="sc">==</span> <span class="dv">2005</span> <span class="sc">&amp;</span> inputs<span class="sc">$</span>month <span class="sc">==</span> <span class="dv">1</span> <span class="sc">&amp;</span> durations <span class="sc">==</span> <span class="dv">252</span>))</span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>  mat <span class="ot">&lt;-</span> rows[, <span class="fu">c</span>(<span class="st">&quot;Good&quot;</span>, <span class="st">&quot;Uncertain&quot;</span>, <span class="st">&quot;Bad&quot;</span>, <span class="st">&quot;Severe&quot;</span>, <span class="st">&quot;Matched&quot;</span>, <span class="st">&quot;N&quot;</span>)]</span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>  body <span class="ot">&lt;-</span> <span class="fu">sprintf</span>(<span class="st">&quot;%s &amp; %d &amp; %d &amp; %d &amp; %d &amp; %d/%d </span><span class="sc">\\\\</span><span class="st">&quot;</span>, <span class="fu">rownames</span>(mat),</span>
+<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a>                  mat[, <span class="dv">1</span>], mat[, <span class="dv">2</span>], mat[, <span class="dv">3</span>], mat[, <span class="dv">4</span>], mat[, <span class="dv">5</span>], mat[, <span class="dv">6</span>])</span>
+<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">writeLines</span>(<span class="fu">c</span>(body, <span class="st">&quot;</span><span class="sc">\\</span><span class="st">hline&quot;</span>), <span class="st">&quot;outputs/grades.tex&quot;</span>)</span>
+<span id="cb24-9"><a href="#cb24-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">stopifnot</span>(<span class="fu">all</span>(rows[, <span class="fu">c</span>(<span class="st">&quot;Error&quot;</span>, <span class="st">&quot;Undefined&quot;</span>)] <span class="sc">==</span> <span class="dv">0</span>))</span>
+<span id="cb24-10"><a href="#cb24-10" aria-hidden="true" tabindex="-1"></a>})</span></code></pre></div>
 <pre><code>## 
 ##  avia_paoc sts_inpr_m 
 ##         36         36 
 ## [1] 58</code></pre>
-<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Defer the exact comparison until the independent panel has finished.</span></span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Preserve the observed differences in outputs/comparison.txt on other builds.</span></span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">any</span>(err <span class="sc">!=</span> <span class="dv">0</span>)) <span class="fu">stop</span>(<span class="st">&quot;R/Python differences found. See outputs/comparison.txt&quot;</span>)</span></code></pre></div>
 <h2 id="session-information">Session information</h2>
-<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span></code></pre></div>
 <pre><code>## R version 4.6.2 (2026-10-29)
 ## Platform: aarch64-apple-darwin23
 ## Running under: macOS Golden Gate 27.0.1
@@ -475,5 +562,8 @@ Persephone3 source checkout. The fits require no Java process.</p>
 ## [37] glue_1.8.1            highcharter_12.6.0    farver_2.1.2         
 ## [40] zoo_1.9-1             purrr_1.3.0           tools_4.6.2          
 ## [43] pkgconfig_2.0.3       htmltools_0.5.9</code></pre>
+<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="fu">capture.output</span>(<span class="fu">sessionInfo</span>()), <span class="at">sep =</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>, <span class="at">file =</span> environment_file, <span class="at">append =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;Comparison mode&quot;</span>, mode, <span class="st">&quot;passed</span><span class="sc">\n</span><span class="st">&quot;</span>)</span></code></pre></div>
+<pre><code>## Comparison mode exact passed</code></pre>
 </body>
 </html>

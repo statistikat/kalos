@@ -10,6 +10,9 @@ inputs <- read.delim(file.path(path, "series.tsv"), header = FALSE,
 ref <- read.delim(file.path(path, "grades.tsv"), stringsAsFactors = FALSE)
 stopifnot(nrow(inputs) == 72L, !anyDuplicated(inputs$id),
           nrow(ref) == 936L, !anyDuplicated(ref$case))
+source("examples/reference/grades.R", local = TRUE)
+stopifnot(setequal(names(by_case), ref$case))
+matched <- integer(nrow(ref))
 check_native <- function() {
   stopifnot(!any(grepl("^(rJava|rjd3|RProtoBuf)", loadedNamespaces())),
             !any(grepl("libjvm", names(getLoadedDLLs()))))
@@ -45,6 +48,7 @@ for (i in seq_len(nrow(inputs))) {
       tab <- getQualityTable(fit)
       stopifnot(!anyDuplicated(tab$Item))
       total[j] <- tab$Status[tab$Item == "Total quality"]
+      matched[j] <- length(check_grades(fit, id))
       if (seats[j]) {
         grades[j, ] <- tab$Status[match(labels, tab$Item)]
         # The table displays rounded values. Compare full precision.
@@ -59,6 +63,8 @@ for (i in seq_len(nrow(inputs))) {
   }
 }
 check_native()
+stopifnot(sum(matched) == nrow(individual))
+cat("Matched individual grades including WK:", sum(matched), "\n")
 target <- as.matrix(ref[seats, metrics])
 p_ref <- as.matrix(ref[seats, paste0("p_", metrics)])
 p_fit <- p[seats, ]

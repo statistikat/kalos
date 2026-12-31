@@ -1,1 +1,5 @@
 NA NA 1 2 2 2 1 NA NA
+log 100 010
+720.64 1229.15
+estimate_tramo_tr0: frequency must be 4 or 12
+Kalos 0.1.0 382f39ba837a7edc74ecf94d36d1f0cbed94b346
