@@ -1,0 +1,122 @@
+# The same quarterly impulse, as a time series in R.
+# BEGIN filter_r
+pulse <- ts(c(0, 0, 0, 0, 8, 0, 0, 0, 0), frequency = 4)
+trend <- rkalos::x11_filter(pulse, "trend")
+cat(paste(trend$values, collapse = " "), "\n", sep = "")
+# END filter_r
+stopifnot(identical(is.na(as.numeric(trend$values)), trend$missing),
+          identical(as.numeric(trend$values), c(NA, NA, 1, 2, 2, 2, 1, NA, NA)))
+
+# Write one number per line. Seventeen significant digits preserve binary64.
+# BEGIN gas
+gas <- rkalos::native_tramoseats_fit(UKgas, "RSA0", forecast = 8L)
+stopifnot(gas$status == "ok", gas$mode == "additive")
+writeLines(sprintf("%.17g", UKgas), "outputs/gas.txt")
+print(round(tail(cbind(raw = UKgas, sa = gas$finalSA), 4), 2))
+# END gas
+# BEGIN forecast
+tab <- gas$merged
+pick <- tab$component == "Series" & tab$information == "Forecast"
+stopifnot(sum(pick) == 1L)
+point <- tab$values[[which(pick)]]
+se <- gas$series_forecast_stdev
+print(round(cbind(point, se), 2))
+# END forecast
+stopifnot(length(point) == 8L, all(start(point) == c(1987, 1)),
+          identical(tsp(se), tsp(point)), all(is.finite(se)), all(se > 0),
+          max(abs(UKgas - gas$finalSeasonal - gas$finalSA)) < 1e-8,
+          max(abs(gas$finalSA - gas$finalTrend - gas$finalIrregular)) < 1e-8)
+
+# BEGIN wk
+wk <- gas$diagnostics$seats_wk
+stopifnot(all(vapply(wk, function(x) x$status == "available", TRUE)))
+cols <- c("n", "estimate", "theory", "standard_error", "p_value")
+moments <- t(vapply(wk, function(x) unlist(x[cols]), numeric(5)))
+print(round(moments, 4))
+# END wk
+print(gas$model[c("orders", "theta", "btheta", "mean_coefficient")])
+
+# An expanding sample with a common start. Index 69 is 1977 Q1.
+# BEGIN revisions
+at_end <- function(i, h) {
+  vintage <- window(UKgas, end = time(UKgas)[i + h])
+  fit <- rkalos::native_tramoseats_fit(vintage, "RSA0", forecast = 8L)
+  stopifnot(fit$status == "ok")
+  as.numeric(fit$finalSA[i])
+}
+origins <- 69:100
+levels <- sapply(c(0, 1, 4, 8), function(h)
+  vapply(origins, at_end, numeric(1), h = h))
+changes <- levels[, 2:4] - levels[, 1]
+colnames(changes) <- c("one", "four", "eight")
+print(round(rbind(mean = colMeans(changes),
+                  mean_abs = colMeans(abs(changes)),
+                  max_abs = apply(abs(changes), 2, max)), 2))
+# END revisions
+stopifnot(all(is.finite(changes)), nrow(changes) == 32L,
+          levels[32, 4] == gas$finalSA[100])
+print(time(UKgas)[origins[which.max(abs(changes[, 3]))]])
+print(changes[which.max(abs(changes[, 3])), 3])
+
+# A second experiment holds the full data fixed and varies the update rule.
+# BEGIN refresh
+old <- window(AirPassengers, end = c(1959, 12))
+initial <- rkalos::native_x13_estimated_fit(old, "RSA2c")
+locked <- rkalos::native_x13_refresh(AirPassengers, initial)
+fresh <- rkalos::native_x13_estimated_fit(AirPassengers, "RSA2c")
+stopifnot(fresh$status == "available")
+print(locked$structure$calendar$terms)
+print(rkalos::native_x13_structure(fresh)$calendar$terms)
+delta <- locked$adjusted - fresh$finalSA
+print(round(window(delta, start = c(1960, 1)), 3))
+writeLines(sprintf("%.17g", AirPassengers), "outputs/air.txt")
+# END refresh
+stopifnot(identical(locked$structure, rkalos::native_x13_structure(initial)),
+          identical(locked$structure$calendar$terms, "td"),
+          identical(rkalos::native_x13_structure(fresh)$calendar$terms,
+                    c("td", "easter")), which.max(abs(delta)) == 136L)
+replay <- rkalos::native_x13_refresh(old, initial)
+replay_error <- max(abs(replay$adjusted - initial$finalSA))
+print(replay_error)
+stopifnot(replay_error < 1e-5)
+print(round(c(locked = locked$adjusted[136], fresh = fresh$finalSA[136],
+              mad = mean(abs(delta))), 4))
+
+# A two-panel plot using distinct line styles and a common time axis per panel.
+plot_gas <- function() {
+  device <- list(file = "figures/revisions.pdf", width = 6.1, height = 4.25,
+                 pointsize = 10, useDingbats = FALSE, title = "UK gas consumption")
+  if ("timestamp" %in% names(formals(pdf))) device$timestamp <- FALSE
+  do.call(pdf, device)
+  on.exit(dev.off())
+  layout(matrix(1:2), heights = c(1.15, 1))
+  ink <- "#172F46"
+  blue <- "#155A87"
+  rust <- "#B74619"
+  panel <- function(title, limits, ticks, years) {
+    par(mar = c(2.1, 4.7, 1.8, 1.2), col.axis = ink, fg = ink,
+        cex = 1, family = "Helvetica", xaxs = "i", yaxs = "i")
+    plot.new()
+    plot.window(range(years), limits)
+    abline(v = years, h = ticks, col = "#DFE4E9", lwd = 0.75)
+    axis(2, at = ticks, las = 1, lwd = 0, mgp = c(0, 0.35, 0), cex.axis = 0.88)
+    mtext("Million therms", 2, line = 3.2, cex = 0.94)
+    mtext(title, 3, line = 0.43, adj = 0, font = 2, col = ink)
+  }
+  panel("(a)  Quarterly consumption and full-sample adjustment",
+        c(0, 1230), seq(0, 1200, 300), seq(1960, 1987, 3))
+  axis(1, at = seq(1960, 1987, 3), lwd = 0, mgp = c(0, 0.4, 0), cex.axis = 0.94)
+  lines(as.numeric(time(UKgas)), UKgas, col = "#788793", lwd = 1.15)
+  lines(as.numeric(time(UKgas)), gas$finalSA, col = blue, lwd = 2.2)
+  legend("topleft", c("Observed", "Adjusted"), lwd = c(1.15, 2.2),
+         col = c("#788793", blue), text.col = ink, cex = 0.94, bty = "n", horiz = TRUE)
+  panel("(b)  Revision after eight quarters, by quarter first estimated",
+        c(-32, 32), seq(-30, 30, 10), 1977:1985)
+  x <- as.numeric(time(UKgas)[origins]) + 0.125
+  y <- changes[, 3]
+  rect(x - 0.093, 0, x + 0.093, y, border = NA, col = ifelse(y > 0, blue, rust))
+  abline(h = 0, col = ink)
+  axis(1, at = 1977:1984 + 0.5, labels = 1977:1984,
+       lwd = 0, mgp = c(0, 0.4, 0), cex.axis = 0.94)
+}
+plot_gas()

@@ -1,0 +1,15 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> wk <- gas$diagnostics$seats_wk
+R> stopifnot(all(vapply(wk, function(x) x$status == "available", TRUE)))
+R> cols <- c("n", "estimate", "theory", "standard_error", "p_value")
+R> moments <- t(vapply(wk, function(x) unlist(x[cols]), numeric(5)))
+R> print(round(moments, 4))
+\end{CodeInput}
+\begin{CodeOutput}
+                     n estimate theory standard_error p_value
+seasonal_variance  105   0.2364 0.2086         0.0366  0.4472
+irregular_variance 108   0.0140 0.0144         0.0024  0.8654
+cross_correlation  105   0.3591 0.3375         0.1125  0.8479
+\end{CodeOutput}
+\end{CodeChunk}

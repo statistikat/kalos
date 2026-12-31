@@ -1,0 +1,23 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> december <- function(year) {
++    cut <- function(x) window(x, end = c(year, 12))
++    fit <- perHts(Male = cut(mdeaths), Female = cut(fdeaths),
++                  method = "tramoseats", template = "rsa3",
++                  adjustment = "both", backend = "native")
++    fit$run()
++    c(direct = diff(fit$adjustedDirect)[35],
++      indirect = diff(fit$adjustedIndirect)[35])
++  }
+R> releases <- t(vapply(1976:1979, december, numeric(2)))
+R> rownames(releases) <- 1976:1979
+R> print(round(releases, 2))
+\end{CodeInput}
+\begin{CodeOutput}
+     direct indirect
+1976   1.10     5.99
+1977 115.04   113.20
+1978  30.81    27.90
+1979 112.58   -55.47
+\end{CodeOutput}
+\end{CodeChunk}

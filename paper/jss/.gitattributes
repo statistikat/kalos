@@ -1,0 +1,7 @@
+# Preserve console spacing, generated HTML and context lines in the patch.
+outputs/*.txt linguist-generated whitespace=-blank-at-eol
+outputs/*.tex linguist-generated
+code.html linguist-generated whitespace=-blank-at-eol
+*.patch whitespace=-blank-at-eol
+jss.cls linguist-vendored
+jss.bst linguist-vendored

@@ -1,0 +1,14 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+>>> with open("outputs/gas.txt") as f:
+...     y = [float(line) for line in f]
+>>> fit = k.tramoseats_fit(y, template="RSA0", frequency=4,
+...                        start_year=1960, start_month=1, forecast=8)
+>>> if fit["status"] != "ok":
+...     raise ValueError(fit["status"])
+>>> print([round(x, 2) for x in fit["finalSA"][-4:]])
+\end{CodeInput}
+\begin{CodeOutput}
+[717.13, 728.64, 736.94, 739.77]
+\end{CodeOutput}
+\end{CodeChunk}

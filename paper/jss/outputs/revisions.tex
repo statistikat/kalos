@@ -1,0 +1,24 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> at_end <- function(i, h) {
++    vintage <- window(UKgas, end = time(UKgas)[i + h])
++    fit <- rkalos::native_tramoseats_fit(vintage, "RSA0", forecast = 8L)
++    stopifnot(fit$status == "ok")
++    as.numeric(fit$finalSA[i])
++  }
+R> origins <- 69:100
+R> levels <- sapply(c(0, 1, 4, 8), function(h)
++    vapply(origins, at_end, numeric(1), h = h))
+R> changes <- levels[, 2:4] - levels[, 1]
+R> colnames(changes) <- c("one", "four", "eight")
+R> print(round(rbind(mean = colMeans(changes),
++                    mean_abs = colMeans(abs(changes)),
++                    max_abs = apply(abs(changes), 2, max)), 2))
+\end{CodeInput}
+\begin{CodeOutput}
+           one  four eight
+mean     -1.51 -2.58 -2.64
+mean_abs  7.40  9.55  9.58
+max_abs  24.89 28.67 26.64
+\end{CodeOutput}
+\end{CodeChunk}

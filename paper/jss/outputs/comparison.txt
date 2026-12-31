@@ -1,0 +1,6 @@
+              count equal max_abs
+gas_sa          108   108       0
+forecasts         8     8       0
+errors            8     8       0
+probabilities     3     3       0
+air_sa          144   144       0

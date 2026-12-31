@@ -1,0 +1,257 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 5f34da2..b58d847 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,9 @@
+ 
+ ## Unreleased
+ 
++- ARMA coefficient blocks and starting values now reject mappings, sets
++  and binary input before interpreting values by lag. Automatic X-13
++  rejects Boolean observations in both product and raw requests.
+ - TRAMO model preparation and X-11 stages now reject unordered or
+   non-real observations before fitting or filtering. Missing entries retain
+   their calendar positions.
+diff --git a/README.md b/README.md
+index 1ab5c1c..9cc2c14 100644
+--- a/README.md
++++ b/README.md
+@@ -34,7 +34,11 @@ domain's `start_month` field use quarter numbers 1 to 4. In the `initial`,
+ month of that quarter. A forecast starting in Q2 therefore has 2 in
+ `series_forecast_domain` and 4 in the corresponding component row.
+ 
+-Pass ordinary Python sequences. Supply the calendar explicitly with one-based months
++Pass real observations in calendar order. Boolean observations are invalid.
++For ARMA coefficient blocks and starting values, supply one-dimensional arrays
++or ordered iterables in lag order. For example, use `ma=[0.7]` for one fixed
++moving-average coefficient. Mappings, sets and binary data are rejected.
++Supply the calendar explicitly with one-based months
+ or quarters. Row positions in the returned dictionaries are zero-based. A filtered
+ series can carry separate `values` and `missing` arrays.
+ 
+diff --git a/bindings/module.cpp b/bindings/module.cpp
+index cdc4b88..ddb612c 100644
+--- a/bindings/module.cpp
++++ b/bindings/module.cpp
+@@ -81,11 +81,14 @@ bool is_text(py::handle obj) {
+         || PyByteArray_Check(obj.ptr());
+ }
+ 
+-bool is_complex(py::handle value) {
+-    if (PyComplex_Check(value.ptr())) return true;
++bool has_dtype_kind(py::handle value, const char* kind) {
+     if (PyFloat_Check(value.ptr()) || PyLong_Check(value.ptr())) return false;
+     const auto dtype = py::getattr(value, "dtype", py::none());
+-    return py::str(py::getattr(dtype, "kind", py::none())).equal(py::str("c"));
++    return py::str(py::getattr(dtype, "kind", py::none())).equal(py::str(kind));
++}
++
++bool is_complex(py::handle value) {
++    return PyComplex_Check(value.ptr()) || has_dtype_kind(value, "c");
+ }
+ 
+ std::vector<double> real_coefficients(py::handle values) {
+@@ -237,6 +240,9 @@ std::vector<double> req_series(const py::dict& d, const char* key) {
+                              + type_name(v));
+     std::vector<double> out;
+     for (py::handle item : py::reinterpret_borrow<py::iterable>(v)) {
++        // Python bool implements __index__. NumPy's scalar has kind 'b'.
++        if (PyBool_Check(item.ptr()) || has_dtype_kind(item, "b"))
++            throw py::type_error("x13_automatic series values must be real numbers; boolean values are refused");
+         if (is_complex(item)) throw py::type_error("x13_automatic series values must be real");
+         if (is_text(item))
+             throw py::type_error(std::string("x13_automatic request field '") + key
+diff --git a/src/pykalos/__init__.py b/src/pykalos/__init__.py
+index 8547c99..90e80b5 100644
+--- a/src/pykalos/__init__.py
++++ b/src/pykalos/__init__.py
+@@ -424,11 +424,10 @@ def x13_automatic(series, *, frequency=12, start_year=1970, start_period=1,
+     ``outlier_span``            ``None`` or EXACTLY two integer-slot values
+                                 (a third endpoint is an error, never a
+                                 silent drop; text refused).
+-    ``series``                  an ordered iterable of real scalars or a
+-                                1-D ndarray (any dtype float()-able per
+-                                element). ``str``/``bytes``/bytearray/
+-                                memoryview, mappings, sets, 0-D and >1-D
+-                                arrays (multivariate) and text or
++    ``series``                  an ordered iterable or 1-D ndarray of
++                                real numbers. Booleans, text, bytes,
++                                bytearray, memoryview, mappings, sets,
++                                0-D and >1-D arrays (multivariate) and
+                                 non-scalar elements refused. NaN/Inf
+                                 elements stay the core's documented
+                                 "complete finite series" status.
+@@ -493,7 +492,7 @@ def x13_automatic(series, *, frequency=12, start_year=1970, start_period=1,
+     lower_sigma = _request_float(lower_sigma, "lower_sigma")
+     upper_sigma = _request_float(upper_sigma, "upper_sigma")
+     outlier_span = _request_span(outlier_span, "outlier_span")
+-    values = _request_series(series, "series")   # owned copy
++    values = _request_series(series, "series", allow_boolean=False)
+     types = sorted({str(t).upper() for t in outlier_types})
+     if outliers and not types:
+         raise ValueError("outlier detection needs at least one outlier type")
+diff --git a/src/pykalos/_analysis.py b/src/pykalos/_analysis.py
+index 74d845e..c8f4d89 100644
+--- a/src/pykalos/_analysis.py
++++ b/src/pykalos/_analysis.py
+@@ -3,7 +3,7 @@ import math
+ from collections.abc import Mapping
+ from . import _kalos
+ from ._preparation import prepare_series, prepare_regression, _ordered
+-from ._validation import _finite_number, _finite_vector, _fixed_integer
++from ._validation import _finite_number, _finite_vector, _fixed_integer, _ordered_vector
+ 
+ _BLOCKS = ("ar", "ma", "seasonal_ar", "seasonal_ma")
+ 
+@@ -42,11 +42,11 @@ def arma_parameter_map(ar=(), ma=(), seasonal_ar=(), seasonal_ma=(), *, initial=
+         raise ValueError("unknown initial parameter block")
+     starts, flags = [], []
+     for name, block in zip(_BLOCKS, (ar, ma, seasonal_ar, seasonal_ma)):
+-        values = list(block)
++        values = _ordered_vector(block, name, "arma_parameter_map")
+         fixed = [x is not None for x in values]
+-        default = [0. if x is None else x for x in values]
+-        start = [_finite_number(v, name, "arma_parameter_map") for v in initial.get(name, default)]
+-        if len(start) != len(values) or any(f and v != x for f, v, x in zip(fixed, start, values)):
++        default = [0. if x is None else _finite_number(x, name, "arma_parameter_map") for x in values]
++        start = _finite_vector(initial[name], name, "arma_parameter_map") if name in initial else default
++        if len(start) != len(values) or any(f and v != x for f, v, x in zip(fixed, start, default)):
+             raise ValueError(f"initial {name} must match the block length and fixed values")
+         starts.append(start)
+         flags.append(fixed)
+@@ -92,7 +92,7 @@ def arma_objective_setup(series, *, ar=(), ma=(), seasonal_ar=(), seasonal_ma=()
+ 
+ 
+ def _likelihood(series, variance, options, kernel):
+-    blocks = [[_finite_number(x, name, "likelihood") for x in options.pop(name, ())] for name in _BLOCKS]
++    blocks = [_finite_vector(options.pop(name, ()), name, "likelihood") for name in _BLOCKS]
+     tolerance = _finite_number(options.pop("rank_tolerance", 1e-10), "rank_tolerance", "likelihood")
+     problem = prepare_inputs(series, **options)
+     problem["rank_tolerance"] = tolerance
+diff --git a/src/pykalos/_validation.py b/src/pykalos/_validation.py
+index ef84bb5..9e3d7c1 100644
+--- a/src/pykalos/_validation.py
++++ b/src/pykalos/_validation.py
+@@ -130,8 +130,8 @@ def _request_span(value, name):
+             _request_int(endpoints[1], f"{name}[1]"))
+ 
+ 
+-def _request_series(values, name, operation="x13_automatic", *, allow_boolean=True, allow_missing=False):
+-    """Owned list of floats, or an explicit refusal; never text/binary/matrix."""
++def _ordered_vector(values, name, operation):
++    """Materialize an ordered, one-dimensional input before interpreting its elements."""
+     if isinstance(values, _TEXT_TYPES):
+         raise TypeError(
+             f"{operation}: {name} must be a one-dimensional sequence of "
+@@ -159,11 +159,16 @@ def _request_series(values, name, operation="x13_automatic", *, allow_boolean=Tr
+                 f"of numbers, got an array with ndim={ndim}; multivariate "
+                 f"input is refused")
+     try:
+-        items = list(values)
++        return list(values)
+     except TypeError as exc:
+         raise TypeError(
+             f"{operation}: {name} must be an iterable of numbers or a "
+             f"1-D array, got the non-iterable {_type_name(values)}") from exc
++
++
++def _request_series(values, name, operation="x13_automatic", *, allow_boolean=True, allow_missing=False):
++    """Owned list of floats, or an explicit refusal; never text/binary/matrix."""
++    items = _ordered_vector(values, name, operation)
+     out = []
+     for i, v in enumerate(items):
+         if allow_missing and (v is None or _is_numpy_masked(v)):
+@@ -207,7 +212,7 @@ def _finite_number(value, field, operation):
+ 
+ 
+ def _finite_vector(values, field, operation, *, allow_gaps=False):
+-    if hasattr(values, "__len__") and len(values) >= 2**31:
++    if getattr(values, "ndim", 1) == 1 and hasattr(values, "__len__") and len(values) >= 2**31:
+         raise ValueError(f"{operation}: {field} exceeds the native index range")
+     result = _request_series(values, field, operation, allow_boolean=False)
+     if allow_gaps and result:
+diff --git a/tests/test_request_validation.py b/tests/test_request_validation.py
+index 52678a6..79f8e36 100644
+--- a/tests/test_request_validation.py
++++ b/tests/test_request_validation.py
+@@ -244,6 +244,19 @@ class SeriesTest(unittest.TestCase):
+             pykalos.x13_automatic({i: float(i) for i in range(120)})
+         self.assertIn("mapping", str(ctx.exception))
+ 
++    def test_boolean_observations_refused_in_product_and_raw_requests(self):
++        flags = [True, False]
++        if HAS_NUMPY:
++            flags.append(np.bool_(True))
++        for flag in flags:
++            values = list(QUICK["values"])
++            values[3] = flag
++            with self.subTest(flag=type(flag)):
++                with self.assertRaisesRegex(TypeError, "element 3.*boolean"):
++                    pykalos.x13_automatic(values)
++                with self.assertRaisesRegex(TypeError, "boolean"):
++                    pykalos.x13_automatic_fit(_raw_request(input=values))
++
+     def test_ordered_iterables_still_accepted(self):
+         # The core checks frequency only after the wrapper accepts the iterable.
+         values = list(QUICK["values"])
+diff --git a/tests/test_model_inputs.py b/tests/test_model_inputs.py
+new file mode 100644
+index 0000000..06326be
+--- /dev/null
++++ b/tests/test_model_inputs.py
+@@ -0,0 +1,55 @@
++"""Model coefficients are ordered by lag, including fixed and free terms."""
++import unittest
++from collections import UserDict
++
++import pykalos
++
++try:
++    import numpy as np
++except ImportError:
++    np = None
++
++
++SERIES = [20 + (i % 7) * (i % 5) + i / 4 for i in range(1, 73)]
++
++
++class CoefficientBlocks(unittest.TestCase):
++    def test_refuse_keys_unordered_and_binary_coefficients(self):
++        invalid = ({0: .7}, UserDict({0: .7}), {0: .7}.keys(), {.7}, frozenset({.7}),
++                   "0", b"\x00", bytearray([0]), memoryview(b"\x00"))
++        for field in ("ar", "ma", "seasonal_ar", "seasonal_ma"):
++            for block in invalid:
++                options = {field: block}
++                for fn in (pykalos.arma_parameter_map, pykalos.arma_objective_setup,
++                           pykalos.fixed_likelihood, pykalos.regression_likelihood):
++                    with self.subTest(field=field, block=type(block), fn=fn.__name__):
++                        args = () if fn is pykalos.arma_parameter_map else (SERIES,)
++                        with self.assertRaisesRegex(TypeError, field):
++                            fn(*args, **options)
++                with self.subTest(initial=field, block=type(block)):
++                    with self.assertRaisesRegex(TypeError, field):
++                        pykalos.arma_parameter_map(**{field: [None]}, initial=options)
++
++    def test_order_and_free_parameters_survive_single_pass_inputs(self):
++        for make in (tuple, iter, lambda x: (v for v in x)):
++            with self.subTest(make=make):
++                params = pykalos.arma_parameter_map(ma=make([.1, None]), initial={"ma": make([.1, -.2])})
++                self.assertEqual(params["initial"][1], [.1, -.2])
++                self.assertEqual(params["fixed"][1], [True, False])
++                for fn in (pykalos.fixed_likelihood, pykalos.regression_likelihood):
++                    actual = fn(SERIES, ma=make([.1, -.2]))
++                    expected = fn(SERIES, ma=[.1, -.2])
++                    self.assertEqual(actual["profiled_log_likelihood"], expected["profiled_log_likelihood"])
++
++    @unittest.skipIf(np is None, "numpy not installed")
++    def test_numpy_blocks_are_one_dimensional(self):
++        values = np.array([-.2, .1])[::-1]
++        values.setflags(write=False)
++        params = pykalos.arma_objective_setup(SERIES, ma=values)
++        self.assertEqual(params["initial"][1], [.1, -.2])
++        for block in (np.array(.1), np.array([[.1]]), np.empty((0, 1))):
++            with self.subTest(shape=block.shape):
++                with self.assertRaisesRegex(TypeError, "ma"):
++                    pykalos.fixed_likelihood(SERIES, ma=block)
++                with self.assertRaisesRegex(TypeError, "ma"):
++                    pykalos.arma_parameter_map(ma=block)

@@ -1,0 +1,10 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> pulse <- ts(c(0, 0, 0, 0, 8, 0, 0, 0, 0), frequency = 4)
+R> trend <- rkalos::x11_filter(pulse, "trend")
+R> cat(paste(trend$values, collapse = " "), "\n", sep = "")
+\end{CodeInput}
+\begin{CodeOutput}
+NA NA 1 2 2 2 1 NA NA
+\end{CodeOutput}
+\end{CodeChunk}
