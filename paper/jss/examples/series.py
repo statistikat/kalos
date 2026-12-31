@@ -37,12 +37,18 @@ if not all(wk[t]["status"] == "available" for t in tests):
 # BEGIN air_py
 with open("outputs/air.txt") as f:
     air = [float(line) for line in f]
-fresh = k.native_x13_estimated_fit(air, template="RSA2c",
-                                   start_year=1949, start_month=1)
-if fresh["status"] != "available":
-    raise ValueError(fresh["status"])
-print(round(fresh["finalSA"][135], 4))
+opts = dict(template="RSA2c", start_year=1949, start_month=1)
+initial = k.native_x13_estimated_fit(air[:132], **opts)
+locked = k.native_x13_refresh(air, initial)
+fresh = k.native_x13_estimated_fit(air, **opts)
+april = locked["adjusted"][135], fresh["finalSA"][135]
+print(*(round(x, 4) for x in april))
 # END air_py
+if (fresh["status"] != "available" or
+        locked["structure"] != k.native_x13_structure(initial) or
+        locked["structure"]["calendar"]["terms"] != ["td"] or
+        k.native_x13_structure(fresh)["calendar"]["terms"] != ["td", "easter"]):
+    raise ValueError("Unexpected calendar selection")
 
 # A likelihood illustration, not a model choice for a trending series.
 # BEGIN coefficients
@@ -59,8 +65,8 @@ else:
 # The R checker reads these as little-endian binary64 to avoid rounding
 # the results to the precision used for display.
 groups = (fit["finalSA"], rows[0]["values"], fit["series_forecast_stdev"],
-          [wk[t]["p_value"] for t in tests], fresh["finalSA"])
-if [len(x) for x in groups] != [108, 8, 8, 3, 144]:
+          [wk[t]["p_value"] for t in tests], locked["adjusted"], fresh["finalSA"])
+if [len(x) for x in groups] != [108, 8, 8, 3, 144, 144]:
     raise ValueError("Length mismatch")
 values = [v for group in groups for v in group]
 if not all(map(math.isfinite, values)):

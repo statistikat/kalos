@@ -2,13 +2,14 @@
 \begin{CodeInput}
 >>> with open("outputs/air.txt") as f:
 ...     air = [float(line) for line in f]
->>> fresh = k.native_x13_estimated_fit(air, template="RSA2c",
-...                                    start_year=1949, start_month=1)
->>> if fresh["status"] != "available":
-...     raise ValueError(fresh["status"])
->>> print(round(fresh["finalSA"][135], 4))
+>>> opts = dict(template="RSA2c", start_year=1949, start_month=1)
+>>> initial = k.native_x13_estimated_fit(air[:132], **opts)
+>>> locked = k.native_x13_refresh(air, initial)
+>>> fresh = k.native_x13_estimated_fit(air, **opts)
+>>> april = locked["adjusted"][135], fresh["finalSA"][135]
+>>> print(*(round(x, 4) for x in april))
 \end{CodeInput}
 \begin{CodeOutput}
-472.5261
+480.1063 472.5261
 \end{CodeOutput}
 \end{CodeChunk}

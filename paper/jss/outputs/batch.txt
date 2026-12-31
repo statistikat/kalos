@@ -1,0 +1,17 @@
+
+ repair  review routine 
+      1      44      14 
+                                       Item     Value Status
+1                             Total quality    Severe Severe
+12                                 TD in SA    Severe Severe
+13                      Combined test on SA  0.007922 Severe
+14        Combined test on SA (last window)  0.007922 Severe
+15               Combined test on irregular 0.0008031 Severe
+16 Combined test on irregular (last window) 0.0008031 Severe
+18                     WK seasonal variance    0.9604   Good
+19                    WK irregular variance    0.4245   Good
+20        WK seasonal-irregular correlation     0.563   Good
+             td_sa       td_irregular        combined_sa 
+             "Bad"           "Severe"             "Good" 
+combined_irregular 
+            "Good" 

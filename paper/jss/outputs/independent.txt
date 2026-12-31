@@ -1,0 +1,11 @@
+         n_sa n_fc     err_sa     err_fc
+gas       108    8 0.0000e+00 0.0000e+00
+air       144   12 1.1556e-15 5.4240e-15
+austria   252   24 2.4890e-14 0.0000e+00
+cyprus    252   24 0.0000e+00 0.0000e+00
+industry  252   24 3.9041e-15 0.0000e+00
+germany   252   12 1.1590e-14 5.9128e-13
+        native      reference 
+0.000610363548 0.000610363548 
+[1] "Bad"
+Kosovo RSA0, native fit available, no valid reference fit. Excluded from counts.
