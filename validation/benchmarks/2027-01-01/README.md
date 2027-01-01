@@ -49,7 +49,7 @@ weekday effects. Sunday is derived as the negative sum of the six estimates.
 
 ### Live Java agreement
 
-All 20 new specifications matched JDemetra+ 3.9.0 on model orders,
+All 20 additional specifications matched JDemetra+ 3.9.0 on model orders,
 transformation, mean, outlier types and dates, and passed the numerical
 checks on both providers. For each provider all 43 SARIMA coefficients
 and 19 of 20 log likelihoods matched bit for bit. The largest absolute
@@ -88,12 +88,15 @@ with R BLAS and 5.09e-11 with OpenBLAS.
 ## Environment
 
 - Apple M2, macOS 27.0.1 arm64, R 4.6.2, Rcpp 1.1.2 and Homebrew LLVM
-  Clang 23.1.7. The rkalos build uses C++17, `-O2 -ffp-contract=off -fopenmp`.
-- Kalos `452cd43443fb423925d4232a5be135250f67a805` and rkalos 0.9.1
-  `1971315a0f7c80b6f913a5376a2b25b906aa8a69`. The latter adds only a test
-  to the build at `6317a6f`. Persephone3 0.1.0 is based on `rkalos_backend`
-  at `b1faa2c` with that rkalos dependency and exact X-13 backtest names.
-  The paper replication archive contains the full source trees.
+  Clang 23.1.7. The rkalos build uses C++17, OpenMP and
+  `-ffp-contract=off`. It compiles `ssq_deviances.cpp` at `-O3` and the
+  remaining translation units at `-O2`.
+- The two rkalos builds report Kalos
+  [aacaffd](https://github.com/statistikat/kalos/commit/aacaffdf354d63ed62489590c8224b8c5026e0cf).
+  The source trees of [rkalos 0.9.1](https://github.com/statistikat/rkalos/commit/5ab9e2e431aea778b6e8580516f343a5aafdf032)
+  and [Persephone3 0.1.0](https://github.com/statistikat/persephone3/commit/2af570296f0217cc3f53521a964f51b435df629d)
+  match those used for the paper's replication archive. Kalos `f13aa30`
+  and rkalos `1bfec52` are the corresponding merges with identical file trees.
 - R-configured BLAS and LAPACK 3.12.1, or LP64 OpenBLAS 0.3.34 with
   [runtime verification](limit.R) of one BLAS thread. Kalos uses one,
   two, four, five or six workers as recorded in each row.
@@ -129,6 +132,27 @@ bash rerun.sh /absolute/path/to/new-run
 and saves the unrounded projections in its `capture` subdirectory.
 It then checks the Java comparisons and prints both OpenBLAS tables. Run `python3 verify.py /absolute/path/to/new-run/bench`
 again to summarize the files without refitting.
+
+### Exact replay on the same machine
+
+The [output hashes](replay.sha256) come from the optimized build before
+the documentation and regression-test changes. They cover all 92 native
+snapshots (46 requests on two providers), including the raw fit, normalized
+result and warnings. They also cover the 60 projections for the additional
+specifications (20 requests each on R BLAS, OpenBLAS and Java). The timing
+columns are deliberately excluded.
+
+To check a fresh run against those files, start in this directory and
+substitute the destination used above.
+
+```sh
+manifest="$PWD/replay.sha256"
+(cd /absolute/path/to/new-run/bench && shasum -a 256 -c "$manifest")
+```
+
+This is a byte comparison of R serialization files. It requires the same
+builds, providers, runtime and serialization metadata. For comparisons
+between engines or across platforms, use the field-level checks above.
 
 ## Other measurements on 1 January
 

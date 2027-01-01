@@ -4,7 +4,7 @@ args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(args) == 1L, nzchar(args), !file.exists(args))
 out <- args[[1L]]
 stopifnot(getRversion() == "4.5.2", rkalos::core_version()$commit ==
-            "452cd43443fb423925d4232a5be135250f67a805")
+            "aacaffdf354d63ed62489590c8224b8c5026e0cf")
 tooling <- "validation/reference"
 source(file.path(tooling, "common.R"))
 source(file.path(tooling, "extended-fixtures.R"))
