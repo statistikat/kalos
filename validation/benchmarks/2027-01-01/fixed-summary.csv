@@ -1,0 +1,13 @@
+"reference","group","n","bitwise","exact","within","max_abs_error","max_scaled_error"
+"tramoseats","adjusted_log_likelihood",64,1,1,64,1.15534248834592e-11,9.00955820512144e-14
+"x13","adjusted_log_likelihood",64,1,1,64,6.19593265582807e-12,3.77213351171175e-14
+"tramoseats","arma_estimated",88,0,0,88,4.95730273553097e-07,3.8588242087359e-07
+"x13","arma_estimated",88,0,0,88,3.29513846680785e-07,2.6724494815884e-07
+"tramoseats","arma_fixed",16,16,16,16,0,0
+"x13","arma_fixed",16,16,16,16,0,0
+"tramoseats","counts",128,128,128,128,0,0
+"x13","counts",128,128,128,128,0,0
+"tramoseats","regression_estimated",128,0,0,128,9.28404678135486e-09,8.03989122574353e-09
+"x13","regression_estimated",128,0,0,128,6.16534684416692e-09,5.30611011528042e-09
+"tramoseats","regression_fixed",64,64,64,64,0,0
+"x13","regression_fixed",64,64,64,64,0,0

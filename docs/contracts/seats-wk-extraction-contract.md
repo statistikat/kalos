@@ -26,6 +26,37 @@ auto x = kalos::seats_extract_wk(req);
 //              EMPTY item prints n 0 with a trailing space after vals.
 ```
 
+## Effective extraction model
+
+Read `result.effective_model` after `seats_extract_wk`, or
+`fit.decomposition.extraction.effective_model` on a TRAMO/SEATS fit.
+It contains the final validated SARIMA parameters, including any
+replacement and refit, for either component estimator. The TRAMO estimates
+remain in the preprocessing result. No second validation is needed.
+
+| Result field | Meaning for a successful extraction |
+| --- | --- |
+| `parameters_cut_off` | At least one validation changed the parameters, including clipping roots or dropping a trailing zero. |
+| `model_approximated` | The retry loop replaced the SARIMA model. |
+| `noisy_model_used` | The aggregate required additional white noise. |
+| `model_changed` | As before, true if either replacement or added noise occurred. A cutoff by itself leaves this flag false. |
+
+The flags can overlap. A failed extraction returns an empty optional and
+false flags. Inspect the extraction status before interpreting them.
+The historical fact lines are unchanged.
+
+The model's `orders()` returns `p, d, q, bp, bd, bq`. The `phi`, `theta`,
+`bphi` and `btheta` vectors use the input polynomial convention.
+`period`, `mean_correction`, `log` and `innovation_variance` describe the
+model used for extraction. If Noisy mode added noise, the aggregate is
+the reported SARIMA plus independent white noise. Its added variance
+`noise_variance` is measured on the unit-innovation scale before multiplying
+by `innovation_variance`. All other extractions have zero added variance.
+
+For example, the quarterly UK gas level fit has an ordinary MA estimate
+near −0.999994. The default SEATS validator uses −0.95 for extraction,
+so `parameters_cut_off` is true and `model_changed` is false.
+
 ## Input and innovation variance
 
 The frequency must be 4 or 12 and must match the validated model period.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Report the model actually used for SEATS Wiener–Kolmogorov extraction.
+  The result distinguishes parameter cutoffs from model approximation
+  and added noise. See the [extraction contract](docs/contracts/seats-wk-extraction-contract.md).
+
 - Both Burman and Kalman SEATS extraction reject empty series, nonfinite
   observations and nonpositive log inputs, including when a positive
   innovation variance is supplied.

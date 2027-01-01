@@ -1,5 +1,9 @@
 # TRAMO/SEATS roadmap — items 23/24 (M5 slice ledger)
 
+This November 2026 plan records the original milestones. The [current extraction contract](contracts/seats-wk-extraction-contract.md) covers Legacy retries, model replacement and the effective model. See the [README](../README.md) for current workflow support.
+
+## Original plan
+
 Planning decomposition of items 23 (TRAMO-specific preprocessing and selection)
 and 24 (SEATS model decomposition and component uncertainty) into deliverable
 slices on top of the qualified Kalos kernels, in the shape of
@@ -10,9 +14,7 @@ probe tree `tmp_opencode/jdprobe/m5/` and, decisively, LIVE JVM probes of the
 pinned 3.9.0 stack run 2026-11-21 (`tmp_opencode/m5probe/`, double-captured
 byte-identical across two OpenJDK 21 processes with the G2 intrinsic-disable
 recipe; session record `tmp_opencode/kalos-m5-pinning.md`, sections 1–6).
-Nothing here is implemented — this is the plan, its dependency order, its
-per-slice commit boundaries, and the decision boundaries that need maintainer
-sign-off before their slices start. The item-level acceptance rules stay as in
+The original plan below records implementation order and decisions for each stage. The item-level acceptance rules stay as in
 [docs/NUMERICAL_ROADMAP.md](NUMERICAL_ROADMAP.md) §23/§24: TRAMO is NOT X-13
 (no routing `perTramo()` through the native X-13 selector), the TRAMO/SEATS
 `rsa0`–`rsa5`/`rsafull` are separate expanded specifications, SEATS defaults to
@@ -607,8 +609,7 @@ variances differ exactly at x_wn/x_seasonal. Gates: `test_seats_extract_wk`
 byte-exact), decompose 49/1669 and validator 35/983 unchanged,
 `tools/verify_seats_wk_extraction.cpp` sweeps the raw csv (126 checks).
 Envelope: WK-only (D1), monthly (D11), var≠0 (CL path), decomposable
-(D6 — the approximation retry loop stays unported; open question recorded
-in the contract). Contract: `docs/contracts/seats-wk-extraction-contract.md`
+(D6 originally excluded the approximation retry loop. Legacy retries are now available). Contract: `docs/contracts/seats-wk-extraction-contract.md`
 with the six pinned refusal reasons and the status-row tier map.
 
 ## Maintainer decision register (sign-off before the owning slice)

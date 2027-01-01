@@ -36,7 +36,17 @@ int main() {
       1163.9, 613.1, 347.4, 782.8};
   for (int horizon : {0, -2}) {
     const auto fit = kalos::run_tramo_seats_rsa0_at_frequency(gas, 1960, 1, 0, horizon, 4);
-    const auto& d = fit.decomposition.extraction.wk_diagnostics;
+    const auto& extraction = fit.decomposition.extraction;
+    // The full sample estimate is outside the 0.95 boundary. SEATS clips
+    // it without replacing the airline model or changing the TRAMO record.
+    assert(fit.preprocessing.model.theta.at(0) < -0.99);
+    assert(extraction.effective_model && extraction.parameters_cut_off);
+    assert(!extraction.model_changed && !extraction.model_approximated && !extraction.noisy_model_used);
+    const auto& m = *extraction.effective_model;
+    assert(m.period == 4 && m.theta == std::vector<double>{-0.95});
+    assert(m.btheta == fit.preprocessing.model.btheta);
+    assert(m.innovation_variance == fit.preprocessing.model.innovation_variance);
+    const auto& d = extraction.wk_diagnostics;
     check(d.seasonal_variance, 105, 0.2364192458159217, 0.2086166633321297,
           0.03657622662478182, 0.447178592129434);
     check(d.irregular_variance, 108, 0.014017036591148143, 0.014426444882517224,

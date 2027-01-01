@@ -26,7 +26,7 @@ py_build <- run(python, c("-B", "-c", shQuote(probe)))
 cat(py_build, "\n", file = environment_file, append = TRUE)
 stopifnot(packageVersion("rkalos") == "0.9.1",
           packageVersion("persephone3") == "0.1.0")
-stopifnot(core$commit == "75d7b8b907dd3e984164c703749be64eff65ece4",
+stopifnot(core$commit == "452cd43443fb423925d4232a5be135250f67a805",
           any(grepl(core$commit, py_build, fixed = TRUE)))
 
 #' ## Gas consumption and air passengers in R
@@ -59,7 +59,7 @@ writeLines(adjust)
 cat(adjust, sep = "\n", file = environment_file, append = TRUE)
 stopifnot(length(adjust) == 4L, adjust[1] == "log 100 010",
           grepl("frequency must be 4 or 12", adjust[3]),
-          grepl("06891353db4245204d9e128770545f37807aa89e", adjust[4], fixed = TRUE))
+          grepl(core$commit, adjust[4], fixed = TRUE))
 src <- readLines("examples/cpp/adjust.cpp")
 listing("adjust", sub("^    ", "", src[region(src, "adjust")]), adjust[1:2])
 writeLines(c(cpp, adjust), "outputs/cpp.txt")

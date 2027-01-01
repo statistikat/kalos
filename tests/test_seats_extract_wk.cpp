@@ -137,6 +137,62 @@ void check_components(const golden_swk::Case& c, const std::string& stage,
   if (index != rows.size()) fail(c.id, stage + " has unexpected component rows");
 }
 
+void check_effective_model(const std::vector<double>& series) {
+  kalos::tramo_seats_model_request req;
+  req.series = series;
+  req.innovation_variance = 1.;
+  req.d = req.bd = 1;
+  req.theta = {-0.99};
+  req.btheta = {0.8};
+  // The initial cutoff survives a retry that needs no further validation.
+  const auto retry = kalos::seats_extract_wk(req);
+  ++g_checks;
+  if (!retry.effective_model || !retry.parameters_cut_off || !retry.model_approximated ||
+      retry.noisy_model_used || !retry.model_changed ||
+      retry.effective_model->theta != std::vector<double>{-0.95} ||
+      retry.effective_model->btheta != std::vector<double>{-0.1})
+    fail("validation then approximation", "missing cutoff or replacement");
+
+  req.mode = kalos::seats_approx_mode::noisy;
+  req.phi = {-0.4};
+  req.theta = {-0.9};
+  const auto noisy = kalos::seats_extract_wk(req);
+  ++g_checks;
+  if (!noisy.effective_model || noisy.parameters_cut_off || noisy.model_approximated ||
+      !noisy.noisy_model_used || !noisy.model_changed ||
+      !(noisy.effective_model->noise_variance > 0) ||
+      noisy.effective_model->noise_variance != -kalos::validate_tramo_seats_model(req).variance_floor)
+    fail("noisy aggregate", "expected the variance added to the validated SARIMA");
+
+  // Seasonal AR becomes seasonal MA on refitting. The new seasonal MA
+  // needs validation, so neither the original nor the refit alone suffices.
+  req.mode = kalos::seats_approx_mode::legacy;
+  req.mean_correction = false;
+  req.phi = {-0.8, 0.1};
+  req.bphi = {-0.6};
+  req.theta.clear();
+  req.btheta.clear();
+  const auto refit = kalos::seats_extract_wk(req);
+  ++g_checks;
+  if (!refit.effective_model || !refit.model_approximated || !refit.parameters_cut_off ||
+      refit.noisy_model_used || !refit.model_changed ||
+      refit.effective_model->orders() != std::array<int, 6>{2, 1, 0, 0, 1, 1} ||
+      refit.effective_model->btheta != std::vector<double>{-0.95} ||
+      refit.effective_model->innovation_variance == req.innovation_variance) {
+    fail("refitted SEATS model", "missing validated parameters or re-estimated variance");
+    return;
+  }
+  const auto& m = *refit.effective_model;
+  req.mode = kalos::seats_approx_mode::none;
+  req.phi = m.phi;
+  req.bphi = m.bphi;
+  req.btheta = m.btheta;
+  req.innovation_variance = m.innovation_variance;
+  ++g_checks;
+  if (kalos::seats_extract_wk(req).facts() != refit.facts())
+    fail("refitted SEATS model", "reported model does not reproduce the extraction");
+}
+
 void check_variance_estimation(const std::vector<double>& series) {
   using Request = kalos::tramo_seats_model_request;
   const auto compare = [](const char* id, Request model, double variance) {
@@ -307,7 +363,10 @@ int main(int argc, char** argv) {
                                    : kalos::seats_bias_correction::none;
     }
     req.series = parse_values(c.values);
-    if (std::strcmp(c.id, "x_srcE") == 0) check_variance_estimation(req.series);
+    if (std::strcmp(c.id, "x_srcE") == 0) {
+      check_variance_estimation(req.series);
+      check_effective_model(req.series);
+    }
     {
       const std::vector<std::string> st = replay_tsm::tokens(c.start);
       if (st.size() != 2) {
@@ -350,6 +409,23 @@ int main(int argc, char** argv) {
     // error status rows) it stays 0/0 - the echo states what ran, never what
     // was requested.
     if (result.fact("status") == "ok") {
+      ++g_checks;
+      if (!result.effective_model || result.effective_model->period != c.freq ||
+          result.effective_model->log != req.log ||
+          result.effective_model->mean_correction != req.mean_correction ||
+          result.effective_model->noise_variance != 0 ||
+          result.model_changed != result.model_approximated || result.noisy_model_used)
+        fail(c.id, "wrong effective model or flags");
+      if (result.effective_model && !result.model_approximated) {
+        const auto validated = kalos::validate_tramo_seats_model(req);
+        const auto& m = *result.effective_model;
+        if (result.parameters_cut_off != validated.parameters_cut_off ||
+            m.phi != validated.phi || m.bphi != validated.bphi ||
+            m.theta != validated.theta || m.btheta != validated.btheta ||
+            m.orders() != std::array<int, 6>{validated.orders_p, validated.orders_d,
+                validated.orders_q, validated.orders_bp, validated.orders_bd, validated.orders_bq})
+          fail(c.id, "extraction model differs from validated model");
+      }
       const auto dom_count = [&result](const char* key) -> int {
         std::istringstream rest(result.fact(key));  // "n <count> start <year> <pos>"
         std::string label;
@@ -364,6 +440,9 @@ int main(int argc, char** argv) {
       ++g_checks;
       if (result.effective_backcast != 0 || result.effective_forecast != 0)
         fail(c.id, "nonzero effective horizon without an extraction");
+      if (result.effective_model || result.parameters_cut_off || result.model_changed ||
+          result.model_approximated || result.noisy_model_used)
+        fail(c.id, "effective model without a successful extraction");
     }
     const bool kalman = req.components_method == kalos::seats_components_method::kalman_smoother;
     check_components(c, "init", result.initial_components(), kalman);

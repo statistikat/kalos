@@ -144,56 +144,93 @@ and 6 threads. [Full source audit, benchmark cases, and qualification](https://g
 
 ## Eurostat benchmark by preset
 
-Each table reports median elapsed time in milliseconds (ms) for a single
-Persephone3 fit, including object construction. The December 26, 2026 run
-used macOS arm64 and R 4.5.2. Each preset uses two monthly Eurostat series.
+Median elapsed time in milliseconds (ms) includes object construction and
+one full Persephone3 fit. The 1 January 2027 run used an Apple M2, macOS
+arm64 and R 4.6.2. The two unadjusted monthly Eurostat series are
 
-- **AT industry** is Austrian unadjusted industrial production (`sts_inpr_m`), January 2005–December 2025, 252 observations.
-- **HR aviation** is Croatian air passenger counts (`avia_paoc`), January 2008–August 2026, 224 observations.
+- **AT industry**, Austrian industrial production (`sts_inpr_m`), January 2005–December 2025, 252 observations.
+- **HR aviation**, Croatian air passenger counts (`avia_paoc`), January 2008–August 2026, 224 observations.
 
-The Kalos columns use core `34405b7` through rkalos `dcd743b` and
-Persephone3 `a3faf6b`. Thread counts refer to Kalos OpenMP workers.
-OpenBLAS 0.3.34 used one thread throughout. The Java column uses
-JDemetra+ 3.9.0 through Persephone3 `6a8cd78` with a warm JVM.
+The native columns show Kalos `452cd43` through rkalos `1971315` and
+Persephone3 0.1.0, using the indicated number of Kalos workers and one
+OpenBLAS 0.3.34 thread. The Java column uses JDemetra+ 3.9.0 through
+the same application with a warm JVM. Each configuration ran one warm-up
+per case and five timed rounds in randomized order. Every timed native
+fit reproduced its provider’s single-worker results and warnings byte for byte.
 
-Each configuration ran one warm-up and five timed fits per case, one fit
-at a time, with randomized case order. All 26 cases completed on both
-backends. At every thread count, native results and warnings matched the
-single-thread Kalos `d64423d` baseline byte for byte after excluding the
-recorded core revision. Java timings are a separate comparison.
+The additional rows use fixed SARIMA orders with estimated coefficients,
+individual trading days (TD7), or both. **Fixed order** uses
+`(1,1,0)(0,1,1)[12]` and **Airline** uses `(0,1,1)(0,1,1)[12]`.
+TD7 keeps six contrasts against Sunday. The supplied weekday matrix also
+accounts for Christmas and Easter Monday. Automatic + TD7 selects the
+SARIMA orders with those weekday contrasts retained.
+
+All 20 new specifications matched JDemetra+ 3.9.0 on model orders,
+transformation, mean, outlier types and dates, and passed the numerical
+checks on both providers. All 43 fitted SARIMA coefficients and 7 of the
+20 complete adjusted series were bit-identical on each provider. No fit
+matched bit for bit across every field. The largest absolute differences
+in adjusted values were 2.32e-07 passengers for HR and 2.27e-13 index
+points for AT.
+
+See the [inputs, method and rerun instructions](validation/benchmarks/2027-01-01/),
+[Java comparison by case](validation/benchmarks/2027-01-01/java-comparison.csv),
+[individual weekday coefficients](validation/benchmarks/2027-01-01/java-weekdays.csv),
+[medians for both R BLAS and OpenBLAS](validation/benchmarks/2027-01-01/presets.csv)
+and [all 2,530 samples](validation/benchmarks/2027-01-01/samples.csv).
 
 ### X-13
 
 | Preset | Eurostat series | Kalos 1 thread (ms) | Kalos 2 threads (ms) | Kalos 4 threads (ms) | Kalos 5 threads (ms) | Kalos 6 threads (ms) | Java (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| RSA0 | AT industry | 5.2 | 5.2 | 5.2 | 5.2 | 5.2 | 39.6 |
-| RSA0 | HR aviation | 4.6 | 4.7 | 4.6 | 4.7 | 4.7 | 36.4 |
-| RSA1 | AT industry | 12.8 | 11.9 | 11.7 | 12.8 | 12.0 | 55.4 |
-| RSA1 | HR aviation | 67.9 | 62.2 | 59.1 | 62.8 | 60.1 | 233.6 |
-| RSA2c | AT industry | 15.7 | 14.1 | 13.6 | 14.0 | 14.2 | 71.3 |
-| RSA2c | HR aviation | 34.9 | 30.7 | 29.2 | 30.8 | 30.7 | 134.3 |
-| RSA3 | AT industry | 87.7 | 79.1 | 77.4 | 77.8 | 76.1 | 127.5 |
-| RSA3 | HR aviation | 283.8 | 245.1 | 228.5 | 232.0 | 233.0 | 769.8 |
-| RSA4 | AT industry | 55.6 | 46.9 | 43.4 | 44.7 | 45.0 | 114.9 |
-| RSA4 | HR aviation | 310.4 | 257.1 | 235.9 | 241.3 | 240.6 | 818.6 |
-| RSA5c | AT industry | 69.1 | 58.0 | 54.8 | 56.3 | 56.5 | 150.5 |
-| RSA5c | HR aviation | 490.3 | 368.1 | 315.7 | 318.5 | 318.3 | 1,395.3 |
+| RSA0 | AT industry | 4.9 | 5.0 | 5.2 | 5.1 | 5.0 | 41.0 |
+| RSA0 | HR aviation | 4.6 | 4.5 | 4.5 | 4.6 | 4.6 | 38.0 |
+| RSA1 | AT industry | 11.4 | 11.2 | 11.7 | 11.8 | 11.3 | 55.6 |
+| RSA1 | HR aviation | 67.0 | 58.9 | 56.8 | 58.3 | 58.6 | 241.4 |
+| RSA2c | AT industry | 15.6 | 14.0 | 13.4 | 13.7 | 14.2 | 72.8 |
+| RSA2c | HR aviation | 33.4 | 30.7 | 28.9 | 29.7 | 29.4 | 139.2 |
+| RSA3 | AT industry | 83.5 | 77.6 | 73.6 | 72.8 | 73.6 | 135.0 |
+| RSA3 | HR aviation | 270.9 | 235.5 | 217.6 | 220.8 | 221.9 | 790.5 |
+| RSA4 | AT industry | 54.4 | 47.4 | 44.4 | 43.9 | 44.1 | 121.2 |
+| RSA4 | HR aviation | 302.5 | 255.2 | 232.8 | 235.7 | 235.5 | 841.2 |
+| RSA5c | AT industry | 65.0 | 55.3 | 53.2 | 52.2 | 54.2 | 154.5 |
+| RSA5c | HR aviation | 470.0 | 349.6 | 305.2 | 301.9 | 303.0 | 1,449.3 |
+| Fixed order | AT industry | 7.4 | 7.7 | 7.6 | 7.6 | 8.1 | 45.5 |
+| Fixed order | HR aviation | 6.8 | 7.0 | 7.3 | 7.4 | 7.3 | 39.3 |
+| Automatic + TD7 | AT industry | 37.8 | 36.0 | 34.8 | 35.4 | 35.3 | 107.6 |
+| Automatic + TD7 | HR aviation | 760.2 | 573.4 | 497.6 | 490.8 | 486.7 | 2,376.7 |
+| Airline + TD7 | AT industry | 10.0 | 10.1 | 9.9 | 10.0 | 10.2 | 50.2 |
+| Airline + TD7 | HR aviation | 8.0 | 8.0 | 8.2 | 8.3 | 8.2 | 43.8 |
+| Fixed order + TD7 | AT industry | 7.9 | 8.0 | 8.3 | 8.3 | 8.4 | 47.6 |
+| Fixed order + TD7 | HR aviation | 7.7 | 7.7 | 7.8 | 7.8 | 7.8 | 42.6 |
+| Fixed order + supplied weekdays | AT industry | 9.5 | 9.2 | 9.1 | 9.2 | 9.2 | 48.0 |
+| Fixed order + supplied weekdays | HR aviation | 8.7 | 8.9 | 9.0 | 8.9 | 8.9 | 48.3 |
 
 ### TRAMO–SEATS
 
 | Preset | Eurostat series | Kalos 1 thread (ms) | Kalos 2 threads (ms) | Kalos 4 threads (ms) | Kalos 5 threads (ms) | Kalos 6 threads (ms) | Java (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| RSA0 | AT industry | 7.0 | 6.8 | 6.7 | 7.0 | 6.7 | 37.1 |
-| RSA0 | HR aviation | 8.2 | 8.1 | 8.1 | 8.2 | 8.2 | 37.6 |
-| RSA1 | AT industry | 9.5 | 9.2 | 9.6 | 9.3 | 9.3 | 41.0 |
-| RSA1 | HR aviation | 9.7 | 9.7 | 9.7 | 9.7 | 9.7 | 43.0 |
-| RSA2 | AT industry | 10.4 | 10.3 | 10.4 | 10.4 | 10.2 | 51.3 |
-| RSA2 | HR aviation | 10.4 | 10.4 | 10.4 | 10.7 | 10.4 | 48.1 |
-| RSA3 | AT industry | 24.4 | 22.4 | 22.5 | 22.9 | 22.4 | 68.5 |
-| RSA3 | HR aviation | 15.9 | 15.4 | 15.4 | 15.7 | 15.6 | 49.8 |
-| RSA4 | AT industry | 20.5 | 19.5 | 19.9 | 19.7 | 19.7 | 64.3 |
-| RSA4 | HR aviation | 24.4 | 24.6 | 24.8 | 25.0 | 24.8 | 68.0 |
-| RSA5 | AT industry | 25.3 | 25.0 | 25.1 | 25.0 | 25.1 | 75.3 |
-| RSA5 | HR aviation | 36.1 | 32.3 | 30.5 | 30.2 | 30.4 | 106.7 |
-| RSAfull | AT industry | 22.8 | 22.4 | 22.7 | 22.3 | 22.5 | 70.3 |
-| RSAfull | HR aviation | 36.4 | 35.2 | 35.1 | 35.1 | 35.0 | 99.9 |
+| RSA0 | AT industry | 6.1 | 6.1 | 6.2 | 6.1 | 6.2 | 35.5 |
+| RSA0 | HR aviation | 7.8 | 8.1 | 7.8 | 7.8 | 8.1 | 40.1 |
+| RSA1 | AT industry | 8.3 | 8.4 | 8.5 | 8.4 | 8.4 | 48.3 |
+| RSA1 | HR aviation | 9.0 | 9.2 | 9.4 | 9.3 | 9.2 | 46.4 |
+| RSA2 | AT industry | 9.2 | 9.3 | 9.4 | 9.4 | 9.3 | 54.7 |
+| RSA2 | HR aviation | 9.3 | 9.4 | 9.9 | 10.0 | 10.0 | 50.8 |
+| RSA3 | AT industry | 21.5 | 21.3 | 21.6 | 21.0 | 21.1 | 70.7 |
+| RSA3 | HR aviation | 14.2 | 14.1 | 14.9 | 14.4 | 14.5 | 55.2 |
+| RSA4 | AT industry | 18.4 | 18.5 | 18.8 | 18.6 | 18.7 | 69.8 |
+| RSA4 | HR aviation | 22.7 | 22.9 | 22.8 | 22.9 | 23.3 | 73.3 |
+| RSA5 | AT industry | 23.4 | 23.4 | 23.7 | 23.5 | 24.6 | 79.5 |
+| RSA5 | HR aviation | 34.3 | 30.7 | 29.0 | 28.6 | 28.8 | 108.6 |
+| RSAfull | AT industry | 21.2 | 21.0 | 21.1 | 20.9 | 21.4 | 71.5 |
+| RSAfull | HR aviation | 33.7 | 33.1 | 33.9 | 33.8 | 33.5 | 102.2 |
+| Fixed order | AT industry | 8.1 | 8.1 | 8.3 | 8.3 | 8.4 | 42.3 |
+| Fixed order | HR aviation | 7.1 | 7.2 | 7.4 | 7.2 | 7.3 | 37.8 |
+| Automatic + TD7 | AT industry | 17.9 | 18.1 | 19.0 | 18.0 | 18.1 | 64.2 |
+| Automatic + TD7 | HR aviation | 22.3 | 22.3 | 22.2 | 22.1 | 22.1 | 76.4 |
+| Airline + TD7 | AT industry | 7.5 | 7.7 | 7.8 | 7.7 | 7.8 | 45.0 |
+| Airline + TD7 | HR aviation | 15.3 | 15.4 | 15.5 | 15.4 | 15.4 | 60.1 |
+| Fixed order + TD7 | AT industry | 7.9 | 8.1 | 8.0 | 8.2 | 8.0 | 48.0 |
+| Fixed order + TD7 | HR aviation | 8.2 | 8.3 | 8.3 | 8.2 | 8.3 | 46.5 |
+| Fixed order + supplied weekdays | AT industry | 9.2 | 9.3 | 9.3 | 9.3 | 9.3 | 46.1 |
+| Fixed order + supplied weekdays | HR aviation | 9.1 | 9.1 | 9.1 | 9.4 | 9.2 | 42.4 |

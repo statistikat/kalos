@@ -10,13 +10,16 @@ and tolerance files intact. Store new inputs, manifests and results under
 Use public JD+ inputs and outputs for live comparisons and frozen fixtures for
 offline correctness checks.
 
-Start with the delivered fixed-order SARIMA fit and initial additive X-11 tables.
+The [January 2027 benchmark](validation/benchmarks/2027-01-01/) includes
+single-fit timings for 26 preset cases and 20 fixed-order or individual
+weekday cases, both R BLAS and OpenBLAS, and the 64-case fixed-order
+comparison. The following historical measurements predate that run.
+
 The archived 64-case fit-only matrix took 9.006 s native, 0.195 s JD+ X-13 and
 0.181 s JD+ TRAMO. For the six initial additive X-11 tables, 24 short calls took
 0.00568 s native versus 0.02913 s JD+, and eight 100,003-row calls took 0.12625 s
 versus 0.08464 s. These measurements cover different operations and establish
-priorities for remeasurement after the split. Full seasonal adjustment becomes a
-benchmark once the corresponding Kalos path is available.
+priorities for remeasurement after the split.
 
 ## 2. Grow the comparison with the implementation
 

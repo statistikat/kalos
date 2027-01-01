@@ -12,6 +12,17 @@ the [contracts](docs/contracts/) for numerical limits and the
 records below describe each milestone at the time it landed. Their test
 counts, dependencies and next steps apply to those revisions.
 
+## SEATS extraction and performance checks, 1 January 2027
+
+The [extraction result](docs/contracts/seats-wk-extraction-contract.md)
+now exposes the effective model and separate cutoff, approximation and
+noise decisions. Both bindings report the same values. The [preset
+benchmark](validation/benchmarks/2027-01-01/) covers 46 cases per
+configuration. All 2,300 timed native fits matched their provider’s
+single-worker baseline. The separate [64-case fixed-order benchmark](validation/benchmarks/2027-01-01/matched-summary.csv)
+still shows a fit-only performance gap. Kalos averaged 29.03 ms per fit,
+compared with 3.07 ms for JDemetra+ TRAMO and 3.30 ms for its X-13 engine.
+
 ## M13 — Stale-likelihood repair: no-candidate estimation results report a missing likelihood (adaption item 3) — 2026-11-27
 
 The M9-H §7.2 follow-up ("stale-`log_likelihood` leak on non-landing

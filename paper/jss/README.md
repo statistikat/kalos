@@ -105,7 +105,7 @@ Exact equality before display rounding is the default across the three interface
 
 ## Following a release
 
-- `examples/extraction.R` and `examples/cpp/extraction.cpp` use the public C++ SEATS validator and R fits. `outputs/extraction.csv` records both moving-average parameters before and after validation, the cutoff flag and model change flag, and eight-quarter revisions in million therms. The final eight rows in each group have no later estimate. The example stops if the validated model would need approximation. The frozen Java parameter columns are rounded to 12 decimal places. The limit for absolute differences is 5.01 × 10⁻¹³ with an additional 10⁻¹⁰ in portable mode. Both decision flags must always match.
+- `examples/extraction.R` and `examples/cpp/extraction.cpp` compare the `effective_model` returned by R's `native_tramoseats_fit()` and C++'s `seats_extract_wk()` after any retries. For all 160 extractions the checks cover the model orders, coefficients, variances, transformation, mean correction and the flags `parameters_cut_off`, `model_approximated`, `noisy_model_used` and `model_changed`. The output file `outputs/extraction.csv` records both fitted and effective moving-average parameters, the cutoff and model change flags, and eight-quarter revisions in million therms. The final eight rows in each group have no later estimate. At the default boundary, both flags must match the Java capture exactly. Its parameter columns are rounded to 12 decimal places. The limit for absolute differences is 5.01 × 10⁻¹³ with an additional 10⁻¹⁰ in portable mode.
 - `examples/series.R` saves the December 1959 fitted object in `build/selection.rds`. Reuse it for each update until reselection. `outputs/updates.csv` follows January 1960 across releases. A refreshed list contains estimates and the retained structure. Only a full fit provides model diagnostics. Refit the original sample if an older constrained fit lacks the restrictions. Also refit older R models with unsaved nondefault trading-day or leap choices. The two language examples each check a new restricted fit before comparing 584 additional values, comprising four sets of two MA coefficients and 144 adjusted observations.
 - `outputs/mortality-models.csv` gives the selection, dated interventions and grade for each of the three series at every RSA3 endpoint and four annual RSA1 endpoints. The Java check covers 24 models, including December 1976 changes within 10⁻⁵ deaths. `outputs/mortality-changes.csv` compares the same 37 targets on truncated and final data.
 - `outputs/release.csv` includes the dashboard's Severe warnings, the contributing tests by grade, the original action and a stricter alternative. Blank warning fields on the failed input do not denote a clean fit. Inspect the status first.
@@ -138,17 +138,17 @@ The sensitivity generator uses JDemetra+ 3.9.0 directly. Its first two lines sho
 
 ## Exact sources
 
-The archive is the replication source. These base revisions identify upstream code as of 31 December 2026. The SHA-256 manifest also covers the revised examples, binding fixes and quality accessor, which a checkout of the base revisions alone would omit.
+The 1 January 2027 archive includes the sources used in the analysis. The table identifies the upstream starting points. The manifest covers every file in the revised trees.
 
-| Source | Version | Upstream base and included changes |
-|---|---|---|
-| Kalos | 0.1.0 | [06891353db4245204d9e128770545f37807aa89e](https://github.com/statistikat/kalos/tree/06891353db4245204d9e128770545f37807aa89e) plus this revised paper and replication |
-| rkalos | 0.9.1 | [2b370dd56caf470b309f12dab903ddf03adef62c](https://github.com/statistikat/rkalos/tree/2b370dd56caf470b309f12dab903ddf03adef62c) plus restricted X-13 refresh, tests and documentation |
-| pykalos | 0.1.0 | [3e35eec4279f40a8b5debcbaaa5780c663126a20](https://github.com/statistikat/pykalos/tree/3e35eec4279f40a8b5debcbaaa5780c663126a20) plus restricted X-13 refresh, tests and parity cases |
-| persephone3 | 0.1.0 | [7b1a5ba61ea199b7252574a5853ebf8677c44b34](https://github.com/statistikat/persephone3/tree/7b1a5ba61ea199b7252574a5853ebf8677c44b34) on `rkalos_backend` plus `getQualityGrades()`, tests and documentation |
+| Source | Version | Upstream base | Changes in the archive |
+|---|---|---|---|
+| kalos | 0.1.0 | [e831ac3b20a506571ec739df50d0d64661f133c7](https://github.com/statistikat/kalos/tree/e831ac3b20a506571ec739df50d0d64661f133c7) | Effective SEATS extraction model, replication and benchmarks |
+| rkalos | 0.9.1 | [fb398e94ad51277610622667297c052dd36d51c7](https://github.com/statistikat/rkalos/tree/fb398e94ad51277610622667297c052dd36d51c7) | Estimation windows, SEATS model and tests |
+| pykalos | 0.1.0 | [67d2da28b084a2ed803da78a11365c1c28f7d616](https://github.com/statistikat/pykalos/tree/67d2da28b084a2ed803da78a11365c1c28f7d616) | Estimation windows, SEATS model and parity checks |
+| persephone3 | 0.1.0 | [b1faa2c3210a2a29b998e2b69ec6d143e261eeba](https://github.com/statistikat/persephone3/tree/b1faa2c3210a2a29b998e2b69ec6d143e261eeba) | Updated dependency, exact X-13 template names and dashboard tests |
 
-Both bindings embed [75d7b8b907dd3e984164c703749be64eff65ece4](https://github.com/statistikat/kalos/tree/75d7b8b907dd3e984164c703749be64eff65ece4). All changes between this revision and the standalone base are confined to the paper directory. Both stock input validation and refresh are built into the supplied pykalos.
+The standalone examples and both bindings use Kalos `452cd43443fb423925d4232a5be135250f67a805`. Persephone3 is based on `rkalos_backend` and pins rkalos `1971315a0f7c80b6f913a5376a2b25b906aa8a69`. The build script installs the supplied local dependencies in order.
 
-For maintainers, `bundle.py` creates the compressed archive, its external checksum and the internal manifest from four adjacent Git working trees. Run `python3 kalos/paper/jss/bundle.py /path/outside/repos/kalos-jss-replication.tar.xz` after reviewing the working trees. It includes local edits to tracked files and the explicitly listed revision files. It refuses unexpected untracked files, missing inputs or revisions that do not descend from the listed bases. Review changes against the four bases before rebuilding.
+For maintainers, `bundle.py` creates the compressed archive, its external checksum and the internal manifest from four adjacent Git working trees. Run `python3 kalos/paper/jss/bundle.py /path/outside/repos/kalos-jss-replication.tar.xz` after reviewing the working trees. It includes local edits to tracked files. It refuses unexpected untracked files, missing inputs or revisions that do not descend from the listed bases. Review changes against the four bases before rebuilding.
 
 The unmodified `jss.cls` and `jss.bst` come from the [JSS article template](https://www.jstatsoft.org/public/journals/1/jss-article-tex.zip), class 3.6 dated April 28, 2026. They retain their GPL-2 or GPL-3 notices. `COPYING` contains GPL-3. The template archive had SHA-256 digest `40cf0004a961d53e0d66c0490f8313dbb07a0699b714b6f13cca2783a1baa274`.

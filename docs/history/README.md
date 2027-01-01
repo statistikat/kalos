@@ -12,6 +12,27 @@ identifies Persephone3 `8450d6e`. The [commit map](../../validation/migration/or
 maps it to Kalos `64b578c`. The two planning notes are separate archived
 copies outside that manifest.
 
+## Browse the original links offline
+
+From the Kalos repository root, run the following command with Python 3
+and Git. Choose a new directory for the reading copy.
+
+```sh
+python3 tools/render-history.py ../linked-history
+```
+
+Open `README.md` in the new directory in a Markdown viewer. The
+[script](../../tools/render-history.py) restores the original file layout,
+checks the copied files against the split manifest except for the two
+planning notes, and verifies all local links. It reads six contracts from
+the local Git history at `64b578c`. A shallow clone missing that commit
+cannot rebuild the copy. No network access is needed.
+
+The original archives stay unchanged, so a link checker pointed directly
+at them will still report the 28 moved references. The reading copy includes
+the linked evidence. Running the historical scripts requires the original
+project and its dependencies.
+
 ## Project files
 
 | Original path | Preserved copy |

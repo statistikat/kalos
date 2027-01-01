@@ -27,7 +27,7 @@ if [[ $action == all || $action == build ]]; then
     "$builder" -m venv "$build/venv"
     cmake -S kalos -B "$build/core" -DCMAKE_BUILD_TYPE=Release \
         -DKALOS_BUILD_TESTS=OFF -DKALOS_OPENMP=OFF \
-        -DKALOS_REVISION=06891353db4245204d9e128770545f37807aa89e \
+        -DKALOS_REVISION=452cd43443fb423925d4232a5be135250f67a805 \
         -DCMAKE_INSTALL_PREFIX="$CMAKE_PREFIX_PATH"
     cmake --build "$build/core" --config Release
     cmake --install "$build/core" --config Release

@@ -8,28 +8,10 @@ import tarfile
 
 root = Path(__file__).resolve().parents[3]
 sources = {
-    "kalos": "06891353db4245204d9e128770545f37807aa89e",
-    "rkalos": "2b370dd56caf470b309f12dab903ddf03adef62c",
-    "pykalos": "3e35eec4279f40a8b5debcbaaa5780c663126a20",
-    "persephone3": "7b1a5ba61ea199b7252574a5853ebf8677c44b34",
-}
-
-
-# Include only the reviewed additions when packaging before the first
-# commit. After a merge these names are ordinary tracked paths.
-additions = {
-    "kalos": {"paper/jss/" + name for name in (
-        "examples/cpp/extraction.cpp", "examples/extraction.R", "examples/vintages.R",
-        "examples/reference/Sensitivity.java", "examples/reference/gas-java.csv",
-        "examples/reference/mortality-java.csv", "examples/reference/precedence-and-signs.txt",
-        "outputs/boundary.tex", "outputs/extraction.csv", "outputs/extraction.txt",
-        "outputs/mortality-changes.csv", "outputs/mortality-models.csv",
-        "outputs/restrictions.tex", "outputs/routine.tex", "outputs/update.tex",
-        "outputs/updates.csv", "outputs/vintages.txt",
-    )},
-    "rkalos": {"src/rcpp_external_regarima.hpp"},
-    "persephone3": {"man/getQualityGrades.Rd"},
-    "pykalos": set(),
+    "kalos": "e831ac3b20a506571ec739df50d0d64661f133c7",
+    "rkalos": "fb398e94ad51277610622667297c052dd36d51c7",
+    "pykalos": "67d2da28b084a2ed803da78a11365c1c28f7d616",
+    "persephone3": "b1faa2c3210a2a29b998e2b69ec6d143e261eeba",
 }
 
 
@@ -40,11 +22,11 @@ def collect():
             return subprocess.check_output(["git", "-C", root / repo, *args])
         git("merge-base", "--is-ancestor", revision, "HEAD")
         extra = set(git("ls-files", "-o", "--exclude-standard", "-z").decode().split("\0"))
-        unexpected = extra - additions[repo] - {""}
+        unexpected = extra - {""}
         if unexpected:
             raise ValueError(f"{repo}: review untracked files {sorted(unexpected)}")
         tracked = set(git("ls-files", "-z").decode().split("\0")) - {""}
-        for name in sorted(tracked | additions[repo]):
+        for name in sorted(tracked):
             path = root / repo / name
             if path.is_symlink() or not path.is_file():
                 raise ValueError(path)
