@@ -172,7 +172,7 @@ int main() {
     }
     // Exercise repeated tiles, a partial tile, and both sides of the
     // packing limit with and without the final response tail.
-    for (std::size_t cols : {20, 21, 28, 33, 63, 64, 65}) {
+    for (std::size_t cols = 16; cols <= 65; ++cols) {
         check_solve(cols, cols);
         check_solve(211, cols);
     }

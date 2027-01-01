@@ -124,6 +124,12 @@ int main() {
     check(workspace, 0, 0, 1, 1, 12, {0.25, -0.5});
     check(workspace, 0, 0, 1, 1, 4, {0.25, -0.5});
     check(workspace, 1, 1, 0, 0, 12, {0.2, 0.1});
+    // The automatic TD7 case frequently whitens this 15-state model.
+    check(workspace, 1, 1, 2, 1, 12, {0.2, 0.1, 0.25, -0.125, -0.25});
+    check(workspace, 1, 1, 2, 1, 12, {-0.33, -0.15, 0.2, 0.11, 0.12});
+    // Same dimensions, but a nonzero lag 2 requires the full recursion.
+    check(workspace, 13, 0, 2, 1, 12,
+          {0.15, 0.12, 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.02, 0.2, 0.1, -0.15});
     check(workspace, 3, 0, 1, 1, 12, {0.25, -0.125, 0.0625, 0.125, -0.5});
     check(workspace, 1, 0, 2, 1, 12, {0.5, 0.25, -0.125, -0.25});
     // State lengths on and beyond the grouped path's stack limit.
@@ -132,6 +138,7 @@ int main() {
 #ifdef FE_DOWNWARD
     const int initial = std::fegetround();
     if (initial != -1 && std::fesetround(FE_DOWNWARD) == 0) {
+        check(workspace, 1, 1, 2, 1, 12, {0.2, 0.1, 0.25, -0.125, -0.25});
         check(workspace, 1, 0, 2, 1, 12, {0.5, 0.25, -0.125, -0.25});
         check_pair(workspace);
         assert(std::fegetround() == FE_DOWNWARD);
