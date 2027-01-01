@@ -21,9 +21,10 @@ for seasonal adjustment, its interfaces \pkg{rkalos} and \pkg{pykalos},
 and the \pkg{persephone3} package for managing related series in \proglang{R}.
 We show how to isolate the effects of a change in interface, an extension of
 the sample, a new model selection, and a change in the order of adjustment
-and aggregation. On the test platform all 999 values compared between
-\proglang{R} and \proglang{Python} and all 232 compared between
-\proglang{R} and standalone \proglang{C++} agree exactly.
+and aggregation. On the test platform, \proglang{R} and \proglang{Python}
+agree exactly on 999 values in the main comparison.
+Across two gas models, \proglang{R} and standalone \proglang{C++}
+agree exactly on all 232 adjusted levels and forecasts.
 For monthly deaths from lung disease in the United Kingdom, adjusting the
 total and summing the adjusted components give opposite signs for 14 of 71
 monthly changes under TRAMO/SEATS with \code{RSA3}, but only one under
@@ -519,13 +520,21 @@ interfaces can agree with each other even if both release a restriction.
 Older constrained fits that lack the restriction record require a new
 fit of the original sample.
 
+The estimation period can also stay fixed while the sample grows.
+For example, we estimate \code{RSA2c} from January 1950 through December
+1959, corresponding to positions 13 through 132 in \proglang{R} or the
+half-open interval $[12,132)$ in \proglang{Python}. Appending 1960
+leaves the ARIMA and regression estimates unchanged. X-11 still uses
+all 144 observations, and the two languages agree exactly on all 144
+adjusted levels in this separate check. An omitted or full-sample
+estimation period expands with each release. Refit older models if
+the saved object lacks the period or the original missing value count.
+
 \subsection{Checks at the language boundary}
 
-The same distinction between a request and its numerical result arises
-at a lower level. For a fixed moving average parameter, the following
-calculation evaluates the log likelihood with the innovation variance
-profiled out. The illustration uses a single lag on the original series
-solely to check the interface.
+To check the interface, we evaluate the log likelihood on the original
+series with a single fixed moving-average coefficient and the
+innovation variance profiled out.
 %
 \input{outputs/coefficients}
 %
@@ -925,6 +934,13 @@ industrial production. The replication checks each vector against
 $10^{-8}$. The six selected cases illustrate the comparison, and their
 maxima do not bound discrepancies on other series.
 
+The supplement varies orders and weekday regressors for Austrian
+production and Croatian air passengers under X-13 and TRAMO/SEATS.
+With either BLAS provider, all 43 SARIMA coefficients and seven of 20
+adjusted series matched \proglang{JDemetra+} bit for bit. No fit matched
+in every field. The maximum $D$ was $1.97\times10^{-13}$ for adjusted
+levels and $9.30\times10^{-10}$ overall, for an irregular forecast.
+
 We also test two cases outside Table~\ref{tab:grades}. To exercise the
 unfavorable tail of the irregular variance test we deliberately selected
 a synthetic monthly series with a strong oscillation of period 2.01
@@ -964,14 +980,14 @@ tree. Running the comparisons from the supplied data requires no
 \proglang{Java} installation. Optional instructions describe how to
 regenerate the reference results independently.
 
-We used \proglang{R} 4.6.2 and \proglang{Python} 3.12.16 on an
-Arm-based macOS system. The standalone examples and both
-bindings use \pkg{Kalos} revision \code{452cd43}. The archive contains
-\pkg{rkalos} revision \code{1971315}, \pkg{pykalos} based on
-\code{67d2da2} with the same estimation window and extraction
-updates, and \pkg{persephone3} based on \code{b1faa2c} from the
-\code{rkalos_backend} branch with the updated dependency and template
-checks. The archive manifest identifies the exact files used.
+The source snapshots are \pkg{Kalos} \code{f13aa30}, \pkg{rkalos}
+\code{1bfec52}, \pkg{pykalos} \code{92af8be} and \pkg{persephone3}
+\code{2af5702} from the \code{rkalos_backend} branch.
+Both bindings and the standalone examples identify the numerical core
+by its revision before the merge, \code{aacaffd}. The merge preserved
+the source tree. The archive manifest identifies the files used.
+We ran \proglang{R} 4.6.2 and \proglang{Python} 3.12.16 on an
+Arm-based macOS system.
 We used the BLAS and LAPACK libraries
 shipped with \proglang{R} for \pkg{rkalos}, and \pkg{OpenBLAS} 0.3.34
 \citep{openblas} for the standalone examples and \pkg{pykalos}.
@@ -995,8 +1011,11 @@ algebra libraries before testing the values and prints these details
 on a numerical mismatch. For investigation on another platform, the
 optional \code{portable} mode permits an absolute difference up to
 $10^{-10}\max(1,|x|)$ for an interface value with \proglang{R} result
-$x$. It still reports the exact counts. The checks on dates, model
-choices, grades and independent reference vectors remain unchanged.
+$x$. Both modes report exact counts and use the same checks for dates,
+model choices, grades and the vectors in Table~\ref{tab:independent}.
+For the gas moving-average coefficients stored to twelve decimal places
+by the Java reference, portable mode adds $10^{-10}$ to the absolute
+tolerance of $5.01\times10^{-13}$. Both decision flags must agree exactly.
 
 \section{Discussion}\label{sec:discussion}
 

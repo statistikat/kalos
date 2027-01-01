@@ -83,6 +83,18 @@ restricted_values = [check_fixed(x, fixed)
                      for fixed in ([-.5, -.5], [-.5, None])
                      for x in (air, air[:132])]
 
+# R positions 13 through 132 correspond to the Python interval [12, 132).
+period_fit = k.native_x13_estimated_fit(
+    air[:132], control={"estimation": [12, 132]}, **opts)
+period_replay = k.native_x13_refresh(air[:132], period_fit)
+period_update = k.native_x13_refresh(air, period_fit)
+if (period_update["structure"]["estimation"] != [12, 132] or
+        any(period_update[field] != period_replay[field]
+            for field in ("structure", "arima", "regression")) or
+        len(period_replay["adjusted"]) != 132 or len(period_update["adjusted"]) != 144):
+    raise ValueError("The fixed estimation period was not retained")
+Path("build/period.bin").write_bytes(struct.pack("<144d", *period_update["adjusted"]))
+
 # The R checker reads these as little-endian binary64 to avoid rounding
 # the results to the precision used for display.
 groups = (fit["finalSA"], rows[0]["values"], fit["series_forecast_stdev"],

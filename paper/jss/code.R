@@ -26,7 +26,7 @@ py_build <- run(python, c("-B", "-c", shQuote(probe)))
 cat(py_build, "\n", file = environment_file, append = TRUE)
 stopifnot(packageVersion("rkalos") == "0.9.1",
           packageVersion("persephone3") == "0.1.0")
-stopifnot(core$commit == "452cd43443fb423925d4232a5be135250f67a805",
+stopifnot(core$commit == "aacaffdf354d63ed62489590c8224b8c5026e0cf",
           any(grepl(core$commit, py_build, fixed = TRUE)))
 
 #' ## Gas consumption and air passengers in R
@@ -119,6 +119,19 @@ if (any(!is.finite(err)) || any(!is.finite(reference)) || any(err > limit)) {
        " mode. See outputs/comparison.txt and build/environment.txt")
 }
 
+#' ## Restrict the estimation period to January 1950 through December 1959
+#' Compare the extended series separately from the coefficient restrictions.
+#+ period
+stopifnot(file.size("build/period.bin") == 144L * 8L)
+period_py <- readBin("build/period.bin", "double", n = 144L, endian = "little")
+period_r <- as.numeric(series$period_update$adjusted)
+period_err <- abs(period_r - period_py)
+period_limit <- if (mode == "exact") 0 else 1e-10 * pmax(1, abs(period_r))
+stopifnot(length(period_r) == 144L, all(is.finite(period_err)),
+          all(period_err <= period_limit))
+cat("Adjusted levels with a fixed estimation period:", sum(period_err == 0),
+    "of 144 equal, maximum absolute difference", max(period_err), "\n")
+
 #' ## Direct and indirect seasonal adjustment
 #+ hierarchy
 hierarchy <- run_r("hierarchy")
@@ -131,6 +144,30 @@ batch <- run_r("batch")
 #' ## Independent adjusted levels, forecasts, orders and edge cases
 #+ independent
 independent <- run_r("independent")
+
+#' ## Additional specifications for Austrian production and Croatian air travel
+#' Reconstruct the summaries from the archived field comparisons. The full
+#' Java rerun is a separate step documented in the benchmark directory.
+#+ specifications
+fields <- read.csv("../../validation/benchmarks/2027-01-01/java-fields.csv")
+stopifnot(setequal(unique(fields$provider), c("r", "openblas")),
+          !anyDuplicated(fields[c("provider", "id", "field")]))
+for (provider in c("r", "openblas")) {
+  f <- fields[fields$provider == provider, ]
+  sa <- f[f$field == "sa", ]
+  ar <- f[f$field == "arma", ]
+  matches <- tapply(f$n == f$bitwise, f$id, all)
+  stopifnot(length(matches) == 20L, !any(matches), all(is.finite(f$scaled)),
+            nrow(sa) == 20L, sum(sa$n == sa$bitwise) == 7L,
+            sum(ar$n) == 43L, all(ar$n == ar$bitwise),
+            signif(max(sa$scaled), 3) == 1.97e-13,
+            signif(max(f$scaled), 3) == 9.30e-10,
+            f$field[which.max(f$scaled)] == "i_f")
+  cat(provider, "bitwise matches:", sum(ar$bitwise), "SARIMA coefficients,",
+      sum(sa$n == sa$bitwise), "adjusted series\n")
+  cat("Maximum scaled error, adjusted and all fields:",
+      max(sa$scaled), max(f$scaled), "\n")
+}
 
 #' ## JDemetra+ 3.9.0 reference panel
 #' Fit all 936 cases afresh. Input and reference files come from the

@@ -23,11 +23,24 @@ unset PYTHONPATH PYTHONHOME
 if [[ $action == all || $action == build ]]; then
     # Point to an existing interpreter with the build requirements for offline use.
     builder=${BUILDER_PYTHON:-python3}
+    # The standalone build must identify the same numerical core as both bindings.
+    core=$("$builder" - <<'PY'
+import json
+from pathlib import Path
+
+def revision(package):
+    return json.loads((Path(package) / "core.lock.json").read_text())["commit"]
+
+if revision("rkalos") != revision("pykalos"):
+    raise SystemExit("The R and Python bindings pin different Kalos revisions")
+print(revision("rkalos"))
+PY
+    )
     mkdir -p "$build/R" "$build/packages" "$build/wheels"
     "$builder" -m venv "$build/venv"
     cmake -S kalos -B "$build/core" -DCMAKE_BUILD_TYPE=Release \
         -DKALOS_BUILD_TESTS=OFF -DKALOS_OPENMP=OFF \
-        -DKALOS_REVISION=452cd43443fb423925d4232a5be135250f67a805 \
+        -DKALOS_REVISION="$core" \
         -DCMAKE_INSTALL_PREFIX="$CMAKE_PREFIX_PATH"
     cmake --build "$build/core" --config Release
     cmake --install "$build/core" --config Release

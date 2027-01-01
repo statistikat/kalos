@@ -166,6 +166,18 @@ restricted_values <- list(both_same = check_fixed(AirPassengers, both),
                           one_same = check_fixed(AirPassengers, one),
                           one_extended = check_fixed(old, one))
 
+# Estimate on 1950–1959 in both releases. X-11 still uses the entire series.
+period_fit <- rkalos::native_x13_estimated_fit(
+  old, "RSA2c", control = list(estimation = c(13L, 132L)))
+period_replay <- rkalos::native_x13_refresh(old, period_fit)
+period_update <- rkalos::native_x13_refresh(AirPassengers, period_fit)
+stopifnot(identical(period_update$structure$estimation, c(13L, 132L)),
+          identical(period_update$structure, period_replay$structure),
+          identical(period_update$arima, period_replay$arima),
+          identical(period_update$regression, period_replay$regression),
+          identical(tsp(period_replay$adjusted), tsp(old)),
+          identical(tsp(period_update$adjusted), tsp(AirPassengers)))
+
 # Exercise the registered methods. A summary keeps its unrounded p-values.
 snapshot <- summary(initial)
 print(snapshot)

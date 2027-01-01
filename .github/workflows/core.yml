@@ -15,6 +15,12 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Verify published timings and README tables
+        if: matrix.os == 'ubuntu-latest' && matrix.openmp == 'ON'
+        working-directory: validation/benchmarks/2027-01-01
+        run: |
+          sha256sum --check SHA256SUMS
+          python verify.py
       - name: Build tools
         shell: bash
         run: |

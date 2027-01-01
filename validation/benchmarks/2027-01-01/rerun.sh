@@ -9,7 +9,7 @@ mkdir "$dest"
 cp -R "$where"/{benchmark.R,specifications.R,cases,blas_thread.c,limit.R} "$dest/"
 cd "$dest"
 mkdir -p bench/baseline/{r,openblas}
-export KALOS_REV=452cd43443fb423925d4232a5be135250f67a805
+export KALOS_REV=aacaffdf354d63ed62489590c8224b8c5026e0cf
 export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=6
 export OMP_DYNAMIC=FALSE OMP_WAIT_POLICY=PASSIVE
 unset PERSEPHONE_NUM_THREADS

@@ -27,6 +27,24 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def check_replay_manifest():
+    """Require one fingerprint for every native fit and every projected comparison."""
+    expected = set()
+    for case in CASES:
+        filename = "-".join(case) + ".rds"
+        for provider in ("r", "openblas"):
+            expected.add(f"baseline/{provider}/{filename}")
+        if case[2] in PROFILES:
+            for provider in ("r", "openblas", "java"):
+                expected.add(f"capture/{provider}/{filename}")
+    for line in (HERE / "replay.sha256").read_text().splitlines():
+        digest, filename = line.split("  ", 1)
+        require(len(digest) == 64 and all(c in "0123456789abcdef" for c in digest), filename)
+        require(filename in expected, f"Unexpected or duplicate snapshot {filename}")
+        expected.remove(filename)
+    require(not expected, f"Missing snapshots {sorted(expected)}")
+
+
 def summarize(rows):
     groups = {}
     for row in rows:
@@ -151,6 +169,7 @@ if __name__ == "__main__":
         for method in ("perX13", "perTramo"):
             print(table(actual, method))
     else:
+        check_replay_manifest()
         samples = read(HERE / "samples.csv")
         actual = summarize(samples)
         check_java(HERE)
