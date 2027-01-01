@@ -1,0 +1,6 @@
+Default boundary, JDemetra+ flags and ordinary MA verified for 80 fits.
+ scale boundary cut changed targets mean_abs max_abs
+ level     0.95  40       0      32     9.58   26.64
+   log     0.95  17       0      32     8.40   29.25
+ level     0.99  40       0      32     9.60   26.65
+   log     0.99  16       0      32     8.53   30.40

@@ -1,0 +1,10 @@
+Severe first, then Error -> Severe
+Error first, then Severe -> Error
+rsa1 n=36 opposite=2
+rsa1 n=48 opposite=3
+rsa1 n=60 opposite=3
+rsa1 n=72 opposite=1
+rsa3 n=36 opposite=2
+rsa3 n=48 opposite=3
+rsa3 n=60 opposite=2
+rsa3 n=72 opposite=14

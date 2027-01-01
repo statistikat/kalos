@@ -1,0 +1,12 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> february <- window(AirPassengers, end = c(1960, 2))
+R> saved <- readRDS("build/selection.rds")
+R> second <- rkalos::native_x13_refresh(february, saved)
+R> print(round(c(first$adjusted[133], second$adjusted[133],
++                locked$adjusted[133]), 2))
+\end{CodeInput}
+\begin{CodeOutput}
+[1] 457.83 455.27 456.85
+\end{CodeOutput}
+\end{CodeChunk}

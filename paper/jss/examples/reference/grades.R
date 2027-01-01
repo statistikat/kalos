@@ -1,4 +1,4 @@
-# Names on the left are internal to the bundled Persephone3 source. The
+# Names on the left are returned by getQualityGrades(). The
 # descriptions on the right are the original JDemetra+ 3.9.0 diagnostics.
 diagnostics <- c(
   definition = "definition", annual = "annual totals",
@@ -26,7 +26,7 @@ by_case <- split(individual, individual$id)
 # The dashboard applies separate display thresholds to some tests. Inspect
 # the actual inputs to the overall grade for this version-specific audit.
 check_grades <- function(fit, id) {
-  native <- persephone3:::diagnostic_metrics(fit)$quality$grades
+  native <- persephone3::getQualityGrades(fit)
   native <- native[native != "Undefined"]
   expected <- by_case[[id]]
   if (!length(native) || anyDuplicated(names(native)) ||

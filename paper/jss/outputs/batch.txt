@@ -15,3 +15,10 @@
              "Bad"           "Severe"             "Good" 
 combined_irregular 
             "Good" 
+           Item Status
+1 Total quality   Good
+7     Normality Severe
+normality 
+    "Bad" 
+severe_display     bad_scored 
+            12             13 

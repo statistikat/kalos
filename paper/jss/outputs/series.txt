@@ -51,9 +51,16 @@ ARIMA(0,1,1)(0,1,1)[12]  multiplicative decomposition
 1960 -0.477  1.483 -3.200  7.580 -1.402 -0.347 -0.369 -0.456 -0.525
         Oct    Nov    Dec
 1960 -0.604 -0.383 -0.781
+[1] 457.83 455.27 456.85
+      end  january
+1 1960-01 457.8273
+2 1960-02 455.2727
+3 1960-12 456.8493
 [1] 3.75907e-08
   locked    fresh      mad 
 480.1063 472.5261   0.6439 
+         ma         sma 
+-0.50000000 -0.09044714 
 X-13 (RSA2c)  available
 132 monthly observations from 1949-01 to 1959-12
 ARIMA(0,1,1)(0,1,1)[12]  multiplicative decomposition

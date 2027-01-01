@@ -21,12 +21,13 @@ for seasonal adjustment, its interfaces \pkg{rkalos} and \pkg{pykalos},
 and the \pkg{persephone3} package for managing related series in \proglang{R}.
 We show how to isolate the effects of a change in interface, an extension of
 the sample, a new model selection, and a change in the order of adjustment
-and aggregation. On the test platform all 415 values compared between
+and aggregation. On the test platform all 999 values compared between
 \proglang{R} and \proglang{Python} and all 232 compared between
 \proglang{R} and standalone \proglang{C++} agree exactly.
 For monthly deaths from lung disease in the United Kingdom, adjusting the
 total and summing the adjusted components give opposite signs for 14 of 71
-monthly changes. We also evaluate the native diagnostics on 72 monthly
+monthly changes under TRAMO/SEATS with \code{RSA3}, but only one under
+\code{RSA1}. We also evaluate the native diagnostics on 72 monthly
 Eurostat series. The software reproduces all 17,736 individual grades,
 including 1,512 Wiener--Kolmogorov grades, and all 936 overall grades
 in a frozen \proglang{JDemetra+} reference panel. We examine the distance
@@ -45,7 +46,7 @@ December 1976? Using data through December 1979, a direct seasonal
 adjustment of the total gives a rise of about 113 deaths. Adding the
 separately adjusted counts for males and females gives a fall of about
 55. Both calculations use the same observations and model selection
-procedure. Each fitted model receives a favorable overall grade. With
+procedure (\code{RSA3}). Each fitted model receives a favorable overall grade. With
 only the data through December 1976, both procedures indicate a rise.
 
 Seasonal adjustment is an important and often time-consuming part of
@@ -145,10 +146,10 @@ and the chosen estimation policy. &
 Inspect native \proglang{JDemetra+} results and diagnostics. Keep the
 specification and matching \proglang{Java} libraries. \\[4pt]
 \pkg{rkalos} and \pkg{pykalos} &
-\code{native_x13_structure()} records selected terms.
-\code{native_x13_refresh()} re-estimates the model. &
-Inspect the returned components and diagnostic probabilities. Keep
-the fit, dates and core revision for both languages. \\
+\code{native_x13_structure()} reports the retained terms.
+\code{native_x13_refresh()} estimates free coefficients. &
+Save the full selected fit, dates and core revision. The fit provides
+diagnostics. The update returns new estimates. \\
 \hline
 \end{tabular}
 \caption{Adding observations to an X-13 adjustment. Retaining a structure
@@ -374,17 +375,51 @@ remain in millions of therms.
 %
 \input{outputs/sensitivity}
 %
-The ordinary moving average coefficient moves away from the
-invertibility boundary, from $-0.999994$ to $-0.921757$ in the convention
-of Equation~\ref{eq:regarima}. Mean absolute revisions fall at every
-horizon. At eight quarters the mean falls from 9.58 to 8.40, yet the
+On the estimation scale, the ordinary moving average coefficient
+estimated by TRAMO moves from $-0.999994$ in levels to $-0.921757$
+in logs, in the convention of Equation~\ref{eq:regarima}.
+Mean absolute revisions fall at every horizon. At eight quarters the mean falls from 9.58 to 8.40, yet the
 largest absolute revision rises from 26.64 to 29.25. An office seeking
 small revisions on average and one concerned with the largest revision
 could therefore prefer different scales.
 
-This retrospective experiment holds raw values fixed and omits
-corrections made between actual releases. The overlapping samples
-also give dependent revisions.
+Which model produces these estimates? SEATS checks the fitted model
+before extracting the components. For the airline model in levels, the
+default boundary of 0.95 limits the magnitude of the ordinary moving
+average coefficient. Thus the full-sample decomposition uses $-0.95$.
+In logs the estimate passes the check unchanged. The seasonal coefficients
+are unchanged in both fits.
+
+\begin{table}[t!]
+\centering
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+Scale & Boundary & Limited & Replaced & Mean & Maximum \\ \hline
+\input{outputs/boundary}
+\end{tabular}
+\caption{SEATS decisions for UK gas over 40 distinct sample endpoints.
+The last two columns summarize absolute revisions after eight quarters
+for the same 32 targets, in million therms. The counts distinguish
+limiting a coefficient from replacing a model.}
+\label{tab:boundary}
+\end{table}
+
+The 32 targets and their later estimates use 40 distinct endpoints.
+Table~\ref{tab:boundary} repeats the experiment with the limit raised
+to 0.99. The mean revision in absolute value increases by 0.02 million
+therms in levels and 0.13 in logs. The ranking of the scales by this
+criterion survives the change. These overlapping revisions are dependent.
+Truncating a single series also omits corrections to the raw data
+between releases.
+
+The replication calls \code{validate_tramo_seats_model()} in
+\proglang{C++} and records the fitted and effective coefficients,
+the two decisions and the dates in \code{outputs/extraction.csv}.
+At the default boundary, both flags agree with the corresponding
+\proglang{JDemetra+} decomposition at every endpoint on both scales.
+The program stops if an approximation is required. In that case the
+validated coefficients alone would no longer identify the model used
+for extraction.
 
 \section{Updating a monthly adjustment}\label{sec:refresh}
 
@@ -403,7 +438,8 @@ and dated outliers. It estimates the free coefficients again. It also
 runs X-11 with the previous filter settings, so an automatic filter
 length may change. A refresh requires a complete series that covers the original span
 with the same frequency and start. We use \code{RSA2c}, which
-allows calendar selection.
+allows calendar selection. We save the complete selected fit and
+use it again for the January update and at year end.
 %
 \input{outputs/refresh}
 %
@@ -427,6 +463,27 @@ forecast horizon and unrounded diagnostic probabilities in
 adjustment on their original scale. These methods also apply to automatic
 X-13 and TRAMO/SEATS fits.
 
+\subsection{What to keep between releases}
+
+For the next monthly update we read the same saved fit and pass the
+series through February 1960. The estimate for January moves from
+457.83 to 455.27 thousand passengers. With data through December it
+is 456.85 thousand. The file \code{outputs/updates.csv} follows this
+one target across the three releases.
+%
+\input{outputs/update}
+%
+Until the next scheduled selection, supply the saved fit as
+\code{previous} each time. The extracted structure describes the
+choices. The refresh result contains the structure, re-estimated
+coefficients and adjusted observations. Neither object can replace the
+selected fit in a subsequent call. Inspect \code{second\$adjusted}
+and the estimated coefficients at each update. The refresh list has
+no fit-specific summary, plot or residual diagnostics. The original
+diagnostics describe the selection sample only. If a release requires
+fresh residual checks, a complete fit is needed. Record any new model
+selection as a separate decision.
+
 In \proglang{Python} we pass the initial fit to the refresh function and
 the original preset to the selection function. Both calls re-estimate
 the coefficients. Index 135 denotes April 1960.
@@ -438,6 +495,27 @@ The two interfaces select the same calendar terms and agree on all
 languages can therefore reproduce either series in this example.
 The choice of update policy still changes the April estimate by
 7.5802 thousand passengers.
+
+\subsection{Which coefficients can change?}
+
+Retaining the orders still leaves a choice about which parameters to
+estimate. As a check, we fix the ordinary moving average coefficient
+at $-0.5$ and either fix its seasonal counterpart at the same value or
+let it vary. The first entry specifies the ordinary term and the second specifies
+the seasonal term.
+%
+\input{outputs/restrictions}
+%
+With one restriction the seasonal estimate is $-0.090447$. With both,
+each coefficient remains $-0.5$. The interfaces use \code{NA} in
+\proglang{R} and \code{None} in \proglang{Python} for a free term.
+For each specification we replay the full sample and extend the
+1959 sample to December 1960. In both languages the coefficients
+and all adjusted observations agree exactly with a new fit under
+the requested restrictions. This check is essential because the
+interfaces can agree with each other even if both release a restriction.
+Older constrained fits that lack the restriction record require a new
+fit of the original sample.
 
 \subsection{Checks at the language boundary}
 
@@ -497,12 +575,23 @@ changes are $+112.58$ and $-55.47$, respectively. The two definitions
 give opposite signs in almost one fifth of the monthly comparisons.
 These estimates use the entire sample through December 1979.
 
+How much does the preset matter? With the same data and hierarchy,
+\code{RSA1} gives an increase of 111.08 deaths for the direct total
+and 109.67 for the indirect total in December 1976. Only one of the
+71 monthly changes has opposite signs, and the mean absolute gap
+falls to 4.30 deaths. All three \code{RSA1} fits use logarithms, airline
+orders and a February 1976 additive outlier. All receive \code{Good}.
+Under \code{RSA3} the male series also has a level shift in April 1976
+and an additive outlier in December 1979. The comparison changes both
+the orders and the interventions, so it cannot isolate the effect of
+order selection alone.
+
 \begin{figure}[t!]
 \centering
 \includegraphics[width=\linewidth]{figures/hierarchy.pdf}
 \caption{Adjusted UK deaths from three lung diseases. The solid line
 uses a fit to the total and the dashed line sums the two fitted series.
-The lower panel shows direct minus indirect in deaths per month. Both calculations use TRAMO/SEATS with the same preset.}
+The lower panel shows direct minus indirect in deaths per month. Both calculations use TRAMO/SEATS with \code{RSA3}.}
 \label{fig:hierarchy}
 \end{figure}
 
@@ -559,8 +648,22 @@ still agree after one and two additional years. The indirect estimate
 changes sign only with the sample ending in 1979. Each row compares
 two months within one fit, so the table also distinguishes the revision
 of a monthly change from the change between two successive releases.
-This exercise reconstructs the information sets by truncation. It makes
-no claim about what an agency actually reported in 1976.
+For the first three December endpoints, \code{RSA3} selects ordinary
+orders $(0,1,1)$ for all three series. At the final endpoint they
+become $(2,0,3)$ for the total, $(3,0,1)$ for males and $(3,0,0)$ for
+females. Seasonal orders remain $(0,1,1)_{12}$. The replication checks
+all three models at all four December endpoints under each preset
+against \proglang{JDemetra+}.
+
+We can also hold the target months fixed while changing the information
+available to the analyst. For each of the 37 months from December 1976
+through December 1979, we fit through that month and compare the last
+two observations within each adjustment. Under \code{RSA3} the signs
+agree in all 37 comparisons. Using the full sample for those same
+months gives 11 disagreements. Thus the retrospective result tells us
+little about how often a discrepancy would have arisen at first release.
+These are simulated releases. Truncation cannot recover historical
+corrections to the raw counts.
 
 \section{Checking native diagnostics}\label{sec:validation}
 
@@ -573,7 +676,10 @@ observations. The implied covariance of their estimates can be nonzero.
 The Wiener--Kolmogorov (WK) diagnostics compare empirical moments with
 moments of the model's component estimators. Their interpretation
 depends on the filtering and finite-sample approximations
-\citep{findley}.
+\citep{findley}. The theoretical moments come from the component
+estimators of the model used for extraction. For UK gas in levels this
+is the model with the limited coefficient in Table~\ref{tab:boundary}.
+Using the original TRAMO estimate would change the reference moments.
 
 For each of the initial seasonal and irregular estimates on the estimation
 scale, the implementation applies the component's unit-root polynomial
@@ -638,8 +744,13 @@ are \code{rsa0}, \code{rsa1}, \code{rsa2c}, \code{rsa3}, \code{rsa4}, and
 For each of the three WK diagnostics a probability $p\leq 0.005$ gives
 \code{Bad}, $0.005<p\leq 0.05$ gives \code{Uncertain}, and $p>0.05$
 gives \code{Good}. Overall quality uses a wider set of checks, including
-residual diagnostics and component coherence. An error takes precedence,
-followed by a severe finding. Otherwise the summary assigns 3, 2, and
+residual diagnostics and component coherence. The native summary gives
+\code{Error} precedence over \code{Severe}. In a separate test,
+\code{ProcDiagnostic.summary} in \proglang{JDemetra+} 3.9.0 returned
+the first of those two grades encountered when both were present.
+No panel case contains \code{Error}, so this distinction changes none
+of the reported results. In the absence of either grade, the summary
+assigns 3, 2, and
 0 points to \code{Good}, \code{Uncertain}, and \code{Bad}, respectively.
 It averages over scored checks. A mean of at least 2.5 gives \code{Good},
 a mean of at least 1.5 but below 2.5 gives \code{Uncertain}, and a lower mean gives
@@ -673,9 +784,9 @@ All 1,512 WK grades and 936 overall grades agree
 grades used to form the summary by series, preset and diagnostic
 name. It verifies that the two implementations score the same tests.
 All 17,736 available individual grades agree, including the 1,512 WK
-grades. This check uses the internal summary inputs of the supplied
-\pkg{persephone3} revision. The display rules in the public table can
-differ from those used to form the summary.
+grades. The public function \code{getQualityGrades()} returns these
+contributing grades by test name. The display thresholds in
+\code{getQualityTable()} can differ from the scoring thresholds.
 
 The 177 and 161 severe overall
 grades are agreements on a diagnostic warning. Treating every match
@@ -701,8 +812,11 @@ Every irregular variance grade is \code{Good}, so these cases offer no
 evidence about classification of an unfavorable result for that test.
 The repeated use of each series also precludes interpreting the counts
 as independent trials. This panel is a regression test against a specified
-implementation. It provides no estimate of the probability of agreement
-on new data, and it does not address the calibration of the tests.
+implementation. Parts of the native filter and diagnostic code
+deliberately follow the conventions of \proglang{JDemetra+} 3.9.
+Running the two kernels separately tests how faithfully those conventions
+are implemented. Agreement provides no estimate of the probability of
+agreement on new data or of the statistical calibration of the tests.
 
 \subsection{Screening a release and investigating a warning}
 
@@ -746,6 +860,28 @@ and reason, series identifier, end date, preset, execution status and
 grade in \code{outputs/release.csv}. These counts describe the review
 queue. Measuring elapsed computing time would say little about the time
 analysts need to resolve the warnings.
+
+\subsection{What a routine decision can hide}
+
+Consider the 14 series assigned to routine checks. For Belgian air
+passengers the dashboard flags normality, while the score used in
+the summary is less severe.
+%
+\input{outputs/routine}
+%
+A good average can mask a poor individual result. Thirteen of the 14
+have a \code{Bad} contributing grade. Estonian air passengers have two,
+for normality and independence. Twelve have at least one separate
+\code{Severe} display row. Requiring a good total and no such row
+would leave two routine cases. The release file records the triggering
+tests and the decisions under both policies. The second policy tests
+how sensitive the workload is to the rule.
+
+We would inspect residual plots and influential observations for a
+normality warning, examine residual autocorrelations for an independence
+warning and check dated interventions against the source series for
+an outlier warning. A review of these tests can distinguish a documented
+exception from a model that needs attention before publication.
 
 \subsection{Levels, forecasts and limits of agreement}
 
@@ -817,7 +953,7 @@ bash kalos/paper/jss/replicate.sh
 %
 This builds the software in a project directory and invokes
 \code{Rscript --vanilla code.R} in the manuscript directory.
-The driver compiles the two standalone examples, starts a separate
+The driver compiles the three standalone examples, starts a separate
 \proglang{Python} process, fits the series and regenerates the figures,
 tables, release record and console transcripts. The three historical
 applications use data distributed with \proglang{R}. The reference panel
@@ -828,10 +964,12 @@ regenerate the reference results independently.
 
 We used \proglang{R} 4.6.2 and \proglang{Python} 3.12.16 on an
 Arm-based macOS system. The archive uses \pkg{Kalos} revision
-\code{382f39b} with the revised paper, \pkg{rkalos} revision
-\code{61cdb76} with the supplied fit inspection methods,
-\pkg{pykalos} revision \code{3e35eec} and \pkg{persephone3} revision
-\code{7b1a5ba} from the \code{rkalos_backend} branch. Both bindings contain core
+\code{0689135} with the revised paper, \pkg{rkalos} revision
+\code{2b370dd} and \pkg{pykalos} revision \code{3e35eec} with
+the coefficient refresh fixes, and \pkg{persephone3} revision
+\code{7b1a5ba} from the \code{rkalos_backend} branch with the
+contributing-grade accessor. The archive manifest identifies the
+exact files used. Both bindings contain core
 revision \code{75d7b8b}. Its computational sources are identical to
 those in the standalone build. We used the BLAS and LAPACK libraries
 shipped with \proglang{R} for \pkg{rkalos}, and \pkg{OpenBLAS} 0.3.34
@@ -840,13 +978,14 @@ We requested one worker per calculation.
 
 Across \proglang{R} and \proglang{Python} we compared 108 adjusted gas
 levels, eight forecasts, eight forecast standard errors, three WK
-probabilities and two sets of 144 adjusted passenger levels. All 415
-pairs were equal before display rounding. The standalone program also
+probabilities and two sets of 144 adjusted passenger levels. Each of
+four restricted refreshes adds two coefficients and 144 adjusted levels.
+All 999 pairs were equal before display rounding. The standalone program also
 matched the 108 adjusted gas levels and eight forecasts in \proglang{R}
 under each of \code{RSA0} and \code{RSAfull}, giving 232 equal pairs.
 These checks exercise transfers of shared calculations across languages.
 The comparisons in Section~\ref{sec:validation} use a separate numerical
-implementation.
+implementation with shared design conventions.
 
 Exact equality is the default for the interface checks. A different
 linear algebra library can alter rounding and occasionally change a
@@ -867,9 +1006,9 @@ observations. The mortality example changes the order of adjustment and
 aggregation. Its December comparison also shows that a conclusion about
 the direction of change can depend on the date of the analysis.
 
-For each release we recommend retaining the dated inputs, the model and
-regressors, the software revision, the components, and the update and
-aggregation policies. Reporting the statistics behind each grade reveals
+For each release we recommend retaining the dated inputs, the selected
+fit and its restrictions, the effective extraction model, the software
+revision, the components, and the update and aggregation policies. Reporting the statistics behind each grade reveals
 which results lie near a cutoff. Retaining both adjustments of a total
 shows whether its definition affects the conclusion.
 

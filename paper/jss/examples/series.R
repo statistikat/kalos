@@ -93,6 +93,10 @@ stopifnot(logfit$mode == "multiplicative",
 old <- window(AirPassengers, end = c(1959, 12))
 initial <- rkalos::native_x13_estimated_fit(old, "RSA2c")
 print(initial)
+saveRDS(initial, "build/selection.rds")
+initial <- readRDS("build/selection.rds")
+january <- window(AirPassengers, end = c(1960, 1))
+first <- rkalos::native_x13_refresh(january, initial)
 locked <- rkalos::native_x13_refresh(AirPassengers, initial)
 fresh <- rkalos::native_x13_estimated_fit(AirPassengers, "RSA2c")
 stopifnot(fresh$status == "available")
@@ -106,12 +110,61 @@ stopifnot(identical(locked$structure, rkalos::native_x13_structure(initial)),
           identical(locked$structure$calendar$terms, "td"),
           identical(rkalos::native_x13_structure(fresh)$calendar$terms,
                     c("td", "easter")), which.max(abs(delta)) == 136L)
+# Two successive monthly releases and a year-end update all reuse the
+# selected fit. The returned list is a set of estimates for this release.
+# BEGIN update
+february <- window(AirPassengers, end = c(1960, 2))
+saved <- readRDS("build/selection.rds")
+second <- rkalos::native_x13_refresh(february, saved)
+print(round(c(first$adjusted[133], second$adjusted[133],
+              locked$adjusted[133]), 2))
+# END update
+stopifnot(identical(first$structure, second$structure),
+          identical(second$structure, locked$structure),
+          identical(tsp(first$adjusted), tsp(january)),
+          identical(tsp(second$adjusted), tsp(february)),
+          all(is.finite(c(first$adjusted, second$adjusted))))
+updates <- data.frame(end = c("1960-01", "1960-02", "1960-12"),
+                      january = c(first$adjusted[133], second$adjusted[133],
+                                  locked$adjusted[133]))
+write.csv(updates, "outputs/updates.csv", row.names = FALSE)
+print(updates)
 replay <- rkalos::native_x13_refresh(old, initial)
 replay_error <- max(abs(replay$adjusted - initial$finalSA))
 print(replay_error)
 stopifnot(replay_error < 1e-5)
 print(round(c(locked = locked$adjusted[136], fresh = fresh$finalSA[136],
               mad = mean(abs(delta))), 4))
+
+# Compare each restricted refresh to a new fit under the same restriction.
+# Replaying a fit and extending one exercise different estimation paths.
+# BEGIN restrictions
+restricted <- function(y, fixed) {
+  control <- list(orders = c(0, 1, 1, 0, 1, 1),
+                  fixed_coefficients = fixed)
+  rkalos::native_x13_estimated_fit(y, "RSA0", control = control)
+}
+both <- c(-0.5, -0.5)
+one <- c(-0.5, NA_real_)
+u <- rkalos::native_x13_refresh(AirPassengers, restricted(old, one))
+print(c(ma = u$arima$ma, sma = u$arima$sma))
+# END restrictions
+check_fixed <- function(x, fixed) {
+  fit <- restricted(x, fixed)
+  current <- restricted(AirPassengers, fixed)
+  res <- rkalos::native_x13_refresh(AirPassengers, unserialize(serialize(fit, NULL)))
+  pair <- c(res$arima$ma, res$arima$sma)
+  held <- !is.na(fixed)
+  stopifnot(identical(res$structure$fixed_coefficients, fixed),
+            identical(pair[held], fixed[held]),
+            identical(as.numeric(res$adjusted), as.numeric(current$finalSA)),
+            identical(pair, c(current$model$coefficients$ma, current$model$coefficients$sma)))
+  c(pair, as.numeric(res$adjusted))
+}
+restricted_values <- list(both_same = check_fixed(AirPassengers, both),
+                          both_extended = check_fixed(old, both),
+                          one_same = check_fixed(AirPassengers, one),
+                          one_extended = check_fixed(old, one))
 
 # Exercise the registered methods. A summary keeps its unrounded p-values.
 snapshot <- summary(initial)

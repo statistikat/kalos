@@ -5,6 +5,10 @@ errors              8     8       0
 probabilities       3     3       0
 air_locked        144   144       0
 air_fresh         144   144       0
+both_same         146   146       0
+both_extended     146   146       0
+one_same          146   146       0
+one_extended      146   146       0
 cpp_gas_sa        108   108       0
 cpp_forecasts       8     8       0
 cpp_selected_sa   108   108       0

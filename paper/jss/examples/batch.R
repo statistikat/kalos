@@ -58,6 +58,42 @@ print(scores[c("td_sa", "td_irregular", "combined_sa", "combined_irregular")])
 stopifnot(scores["td_sa"] == "Bad", identical(names(scores)[scores == "Severe"], "td_irregular"),
           sum(startsWith(names(scores), "combined_")) == 4L,
           all(scores[startsWith(names(scores), "combined_")] == "Good"))
+# Inspect both the dashboard warnings and the actual contributors. A
+# missing fit must never be treated as a fit without warnings.
+collapse <- function(x) paste(x, collapse = " | ")
+audit$severe_display <- audit$bad_scored <- audit$severe_scored <- NA_character_
+audit$uncertain_scored <- audit$error_scored <- NA_character_
+for (i in ok) {
+  obj <- batch$components[[audit$component[i]]]
+  display <- getQualityTable(obj)
+  severe <- display$Item != "Total quality" & display$Status == "Severe"
+  audit$severe_display[i] <- collapse(display$Item[which(severe)])
+  scored <- check_grades(obj, paste0(audit$component[i], "/perTramo/rsa1"))
+  for (grade in c("Bad", "Severe", "Uncertain", "Error")) {
+    field <- paste0(tolower(grade), "_scored")
+    audit[[field]][i] <- collapse(names(scored)[scored == grade])
+  }
+}
+# BEGIN routine
+be <- batch$components[["avia_paoc/BE"]]
+tab <- getQualityTable(be)
+show <- tab$Item %in% c("Normality", "Total quality")
+print(tab[show, c("Item", "Status")])
+print(getQualityGrades(be)["normality"])
+routine <- subset(audit, action == "routine")
+print(c(severe_display = sum(nzchar(routine$severe_display)),
+        bad_scored = sum(nzchar(routine$bad_scored))))
+# END routine
+audit$screen_if_severe <- audit$action
+audit$screen_if_severe[which(audit$action == "routine" &
+                              nzchar(audit$severe_display))] <- "review"
+stopifnot(nrow(routine) == 14L, sum(nzchar(routine$severe_display)) == 12L,
+          sum(nzchar(routine$bad_scored)) == 13L,
+          sum(audit$screen_if_severe == "routine") == 2L,
+          routine$bad_scored[routine$component == "avia_paoc/EE"] ==
+            "normality | independence",
+          tab$Status[tab$Item == "Normality"] == "Severe",
+          getQualityGrades(be)[["normality"]] == "Bad")
 audit$decision <- ifelse(audit$action == "repair", "withhold and check source",
                   ifelse(audit$action == "review", "withhold for review", "routine checks"))
 audit$decision[audit$component == "avia_paoc/AT"] <- "hold for review of residual trading days"
