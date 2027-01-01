@@ -83,15 +83,19 @@ The following paths are relative to the manuscript directory. Listings under `ou
 | Check | Expected on the reference platform |
 |---|---|
 | Quarterly centered filter | NA NA 1 2 2 2 1 NA NA in three languages |
-| R and Python | 415 of 415 equal, including both 144-month policies |
+| R and Python | 999 of 999 equal, including both 144-month policies and four restricted refreshes |
 | R and standalone C++ | 232 of 232 equal across RSA0 and RSAfull, each with 108 adjustments and eight forecasts |
+| UK gas, effective MA under the default boundary | −0.950000 in levels, −0.921757 in logs for the last endpoint |
+| UK gas, limited coefficients | 40 and 17 of 40 endpoints at 0.95, 40 and 16 at 0.99. No substitutions |
 | UK gas, mean absolute revision after eight quarters | 9.58 million therms in levels and 8.40 after the log fit |
 | UK gas, largest absolute revision after eight quarters | 26.64 and 29.25 million therms |
 | April 1960, retained structure and fresh selection | 480.1063 and 472.5261 thousand passengers |
-| Opposite monthly changes in the full mortality sample | 14 of 71 |
+| Restricted refresh on original and extended passenger records | Same two coefficients and 144 adjusted values as a fresh restricted fit in each case |
+| Opposite monthly changes in the full mortality sample | 14 of 71 under RSA3, one under RSA1 |
+| RSA3, 37 targets from December 1976 to December 1979 | Zero disagreements at the endpoints and 11 using the full sample |
 | November to December 1976 change using data through 1976 | +1.10 direct and +5.99 indirect |
 | Same change using data through 1979 | +112.58 direct and −55.47 indirect |
-| Illustrative screening in `outputs/release.csv` | 14 routine, 44 review and one artificial input error |
+| Illustrative screening in `outputs/release.csv` | 14 routine, 44 review and one artificial input error. Two routine if Severe display rows also warrant review |
 | Independent full vectors in `outputs/independent.txt` | 1,260 adjusted observations and 104 original-series forecasts across six cases |
 | Independent classification | 17,736 individual grades including 1,512 WK, plus 936 overall, all equal |
 | Largest absolute WK probability difference | About 9.34 × 10⁻⁷, below 2 × 10⁻⁶ |
@@ -99,15 +103,22 @@ The following paths are relative to the manuscript directory. Listings under `ou
 
 Exact equality before display rounding is the default across the three interfaces. `outputs/comparison.txt` gives counts and maximum absolute differences. `build/environment.txt` records the R session and BLAS, the two binding revisions and the standalone build. A comparison failure prints diagnostic information and returns a nonzero exit status. For exploratory comparisons on other platforms only, prefix the check command with `KALOS_REPLICATION_MODE=portable`. This still reports exact counts and permits at most `1e-10 * max(1, abs(R value))` per cross-language number. Both modes require identical grades, calendar and model decisions. Independent vectors use the peak-scaled bound of 1e-8 defined in Section 6.
 
+## Following a release
+
+- `examples/extraction.R` and `examples/cpp/extraction.cpp` use the public C++ SEATS validator and R fits. `outputs/extraction.csv` records both moving-average parameters before and after validation, the cutoff flag and model change flag, and eight-quarter revisions in million therms. The final eight rows in each group have no later estimate. The example stops if the validated model would need approximation. The frozen Java parameter columns are rounded to 12 decimal places. The limit for absolute differences is 5.01 × 10⁻¹³ with an additional 10⁻¹⁰ in portable mode. Both decision flags must always match.
+- `examples/series.R` saves the December 1959 fitted object in `build/selection.rds`. Reuse it for each update until reselection. `outputs/updates.csv` follows January 1960 across releases. A refreshed list contains estimates and the retained structure. Only a full fit provides model diagnostics. Refit the original sample if an older constrained fit lacks the restrictions. Also refit older R models with unsaved nondefault trading-day or leap choices. The two language examples each check a new restricted fit before comparing 584 additional values, comprising four sets of two MA coefficients and 144 adjusted observations.
+- `outputs/mortality-models.csv` gives the selection, dated interventions and grade for each of the three series at every RSA3 endpoint and four annual RSA1 endpoints. The Java check covers 24 models, including December 1976 changes within 10⁻⁵ deaths. `outputs/mortality-changes.csv` compares the same 37 targets on truncated and final data.
+- `outputs/release.csv` includes the dashboard's Severe warnings, the contributing tests by grade, the original action and a stricter alternative. Blank warning fields on the failed input do not denote a clean fit. Inspect the status first.
+
 ## Independent references
 
 The historical applications use R datasets. Eurostat input data, attribution, filters and the original grade generator are in `persephone3/tools/seats-quality`. Both passenger counts and unadjusted production indices were retrieved on 30 November 2026. `examples/reference/kosovo.tsv` contains the 18 dated observations for the excluded geography XK from the same passenger series. The screening example restricts the panel to the 58 series covering 2005–2025. The artificial all-zero series, synthetic signal and Kosovo are excluded from the agreement counts.
 
-The public quality table uses different thresholds for some display rows. The audit in `examples/reference/grades.R` uses the pinned internal `diagnostic_metrics()` to compare the set of defined grades and each grade supplied to the summary. It maps internal keys to the JDemetra+ labels in `individual.tsv`. The `Combined test` dashboard rows in the Austrian example refer to calendar effects. Only the irregular trading-day grade is Severe in the underlying summary.
+The public quality table uses different thresholds for some display rows. The audit in `examples/reference/grades.R` uses the public `getQualityGrades()` to compare the set of defined grades and each grade supplied to the summary. It maps the returned names to the JDemetra+ labels in `individual.tsv`. The `Combined test` dashboard rows in the Austrian example refer to calendar effects. Only the irregular trading-day grade is Severe in the underlying summary.
 
 `Independent.java` produces `jd39.tsv` from raw inputs, including the fresh X-13 passenger selection. The X-13 API names RSA2 and RSA5 correspond to RSA2c and RSA5c here. Numeric reference vectors and the C++ transfer use hexadecimal floating-point text to preserve the significand. R and Python transfer results as little-endian binary64. For the irregular-variance stress case, `examples/independent.R` checks the formula against the supplied hexadecimal observations. An exploratory search varied sample length, oscillation amplitude and period and stopped at the first finite irregular-variance probability below 0.004. This is a deliberately selected adverse example.
 
-To regenerate the reference data optionally, use JDK 21 with the JDemetra+ **3.9.0** toolkit, SA, TRAMO/SEATS and X-13 API and core JARs and dependencies on the classpath. We used the `java/*` directories in rjd3jars, rjd3tramoseats and rjd3x13. Run after generating the two input files with the native driver, from `kalos/paper/jss`. On other platforms compare the parsed values using the numerical limits above if final bits differ. The commands below test the exact reference capture.
+To regenerate the reference data optionally, use JDK 21 with the JDemetra+ **3.9.0** toolkit, SA, TRAMO/SEATS and X-13 API and core JARs and dependencies on the classpath. We used the `java/*` directories in rjd3jars, rjd3tramoseats and rjd3x13. Run after the native driver has written the gas, passenger and mortality inputs, from `kalos/paper/jss`. On other platforms compare the parsed values using the numerical limits above if final bits differ. The commands below test the exact reference capture.
 
 ~~~sh
 p=../../../persephone3
@@ -117,21 +128,27 @@ java -cp "$CLASSPATH" examples/reference/FullGrades.java "$p" > build/individual
 cmp examples/reference/individual.tsv build/individual.tsv
 (cd "$p/tools/seats-quality" && java -cp "$CLASSPATH" Reference.java) > build/grades.tsv
 cmp "$p/tools/seats-quality/grades.tsv" build/grades.tsv
+java -cp "$CLASSPATH" examples/reference/Sensitivity.java >build/precedence-and-signs.txt
+for f in gas-java.csv mortality-java.csv precedence-and-signs.txt; do
+    cmp "examples/reference/$f" "build/$f"
+done
 ~~~
+
+The sensitivity generator uses JDemetra+ 3.9.0 directly. Its first two lines show how the order of Severe and Error affects a synthetic summary. The remaining lines count opposite signs for both presets by December vintage. These artificial grades are outside the 936-case panel.
 
 ## Exact sources
 
-The archive is the replication source. These base revisions identify upstream code as of 31 December 2026. The SHA-256 manifest also covers the revised manuscript and R inspection methods, which a checkout of the base revisions alone would omit.
+The archive is the replication source. These base revisions identify upstream code as of 31 December 2026. The SHA-256 manifest also covers the revised examples, binding fixes and quality accessor, which a checkout of the base revisions alone would omit.
 
 | Source | Version | Upstream base and included changes |
 |---|---|---|
-| Kalos | 0.1.0 | [382f39ba837a7edc74ecf94d36d1f0cbed94b346](https://github.com/statistikat/kalos/tree/382f39ba837a7edc74ecf94d36d1f0cbed94b346) plus this revised paper and replication |
-| rkalos | 0.9.1 | [61cdb7670222c460e2037c6aa02bcea9849e5687](https://github.com/statistikat/rkalos/tree/61cdb7670222c460e2037c6aa02bcea9849e5687) plus the registered print, summary and plot methods, tests and documentation |
-| pykalos | 0.1.0 | [3e35eec4279f40a8b5debcbaaa5780c663126a20](https://github.com/statistikat/pykalos/tree/3e35eec4279f40a8b5debcbaaa5780c663126a20) |
-| persephone3 | 0.1.0 | [7b1a5ba61ea199b7252574a5853ebf8677c44b34](https://github.com/statistikat/persephone3/tree/7b1a5ba61ea199b7252574a5853ebf8677c44b34) on `rkalos_backend` |
+| Kalos | 0.1.0 | [06891353db4245204d9e128770545f37807aa89e](https://github.com/statistikat/kalos/tree/06891353db4245204d9e128770545f37807aa89e) plus this revised paper and replication |
+| rkalos | 0.9.1 | [2b370dd56caf470b309f12dab903ddf03adef62c](https://github.com/statistikat/rkalos/tree/2b370dd56caf470b309f12dab903ddf03adef62c) plus restricted X-13 refresh, tests and documentation |
+| pykalos | 0.1.0 | [3e35eec4279f40a8b5debcbaaa5780c663126a20](https://github.com/statistikat/pykalos/tree/3e35eec4279f40a8b5debcbaaa5780c663126a20) plus restricted X-13 refresh, tests and parity cases |
+| persephone3 | 0.1.0 | [7b1a5ba61ea199b7252574a5853ebf8677c44b34](https://github.com/statistikat/persephone3/tree/7b1a5ba61ea199b7252574a5853ebf8677c44b34) on `rkalos_backend` plus `getQualityGrades()`, tests and documentation |
 
 Both bindings embed [75d7b8b907dd3e984164c703749be64eff65ece4](https://github.com/statistikat/kalos/tree/75d7b8b907dd3e984164c703749be64eff65ece4). All changes between this revision and the standalone base are confined to the paper directory. Both stock input validation and refresh are built into the supplied pykalos.
 
-For maintainers, `bundle.py` creates the compressed archive, its external checksum and the internal manifest from four adjacent Git working trees. Run `python3 kalos/paper/jss/bundle.py /path/outside/repos/kalos-jss-replication.tar.xz` after reviewing the working trees. It includes local revisions and untracked, non-ignored files.
+For maintainers, `bundle.py` creates the compressed archive, its external checksum and the internal manifest from four adjacent Git working trees. Run `python3 kalos/paper/jss/bundle.py /path/outside/repos/kalos-jss-replication.tar.xz` after reviewing the working trees. It includes local edits to tracked files and the explicitly listed revision files. It refuses unexpected untracked files, missing inputs or revisions that do not descend from the listed bases. Review changes against the four bases before rebuilding.
 
 The unmodified `jss.cls` and `jss.bst` come from the [JSS article template](https://www.jstatsoft.org/public/journals/1/jss-article-tex.zip), class 3.6 dated April 28, 2026. They retain their GPL-2 or GPL-3 notices. `COPYING` contains GPL-3. The template archive had SHA-256 digest `40cf0004a961d53e0d66c0490f8313dbb07a0699b714b6f13cca2783a1baa274`.

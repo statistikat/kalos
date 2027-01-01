@@ -59,10 +59,20 @@ writeLines(adjust)
 cat(adjust, sep = "\n", file = environment_file, append = TRUE)
 stopifnot(length(adjust) == 4L, adjust[1] == "log 100 010",
           grepl("frequency must be 4 or 12", adjust[3]),
-          grepl("382f39ba837a7edc74ecf94d36d1f0cbed94b346", adjust[4], fixed = TRUE))
+          grepl("06891353db4245204d9e128770545f37807aa89e", adjust[4], fixed = TRUE))
 src <- readLines("examples/cpp/adjust.cpp")
 listing("adjust", sub("^    ", "", src[region(src, "adjust")]), adjust[1:2])
 writeLines(c(cpp, adjust), "outputs/cpp.txt")
+
+#' ## Effective models for UK gas
+#+ extraction
+extraction <- run_r("extraction")
+with(extraction$summary8, {
+  rows <- sprintf("%s & %.2f & %d & %d & %.2f & %.2f %s",
+                  ifelse(scale == "level", "Levels", "Logs"), boundary,
+                  cut, changed, mean_abs, max_abs, "\\\\")
+  writeLines(c(rows, "\\hline"), "outputs/boundary.tex")
+})
 
 #' ## Gas consumption and air passengers in Python
 #+ python
@@ -81,11 +91,12 @@ for (i in seq_along(blocks)) {
 #' ## Numerical comparisons before display rounding
 #' Use absolute differences and report exactly equal pairs for each group.
 #+ comparison
-expected <- with(series, list(gas_sa = gas$finalSA, forecasts = point,
+expected <- with(series, c(list(gas_sa = gas$finalSA, forecasts = point,
                               errors = se, probabilities = moments[, "p_value"],
-                              air_locked = locked$adjusted, air_fresh = fresh$finalSA))
+                              air_locked = locked$adjusted, air_fresh = fresh$finalSA),
+                           restricted_values))
 n <- lengths(expected)
-stopifnot(sum(n) == 415L, file.size("build/python.bin") == sum(n) * 8)
+stopifnot(sum(n) == 999L, file.size("build/python.bin") == sum(n) * 8)
 reference <- unlist(lapply(expected, as.numeric), use.names = FALSE)
 values <- readBin("build/python.bin", "double", n = sum(n), endian = "little")
 cpp_values <- scan("build/gas-cpp.txt", quiet = TRUE)
@@ -111,6 +122,7 @@ if (any(!is.finite(err)) || any(!is.finite(reference)) || any(err > limit)) {
 #' ## Direct and indirect seasonal adjustment
 #+ hierarchy
 hierarchy <- run_r("hierarchy")
+vintages <- run_r("vintages")
 
 #' ## Screen a release and trace a severe result
 #+ screen

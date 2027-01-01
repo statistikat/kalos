@@ -1,0 +1,21 @@
+\begin{CodeChunk}
+\begin{CodeInput}
+R> be <- batch$components[["avia_paoc/BE"]]
+R> tab <- getQualityTable(be)
+R> show <- tab$Item %in% c("Normality", "Total quality")
+R> print(tab[show, c("Item", "Status")])
+R> print(getQualityGrades(be)["normality"])
+R> routine <- subset(audit, action == "routine")
+R> print(c(severe_display = sum(nzchar(routine$severe_display)),
++          bad_scored = sum(nzchar(routine$bad_scored))))
+\end{CodeInput}
+\begin{CodeOutput}
+           Item Status
+1 Total quality   Good
+7     Normality Severe
+normality
+    "Bad"
+severe_display     bad_scored
+            12             13
+\end{CodeOutput}
+\end{CodeChunk}

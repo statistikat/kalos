@@ -62,11 +62,33 @@ except TypeError:
 else:
     raise AssertionError("A mapping must not be interpreted as lag coefficients")
 
+# Verify preservation independently of agreement with R. None marks a free term.
+def check_fixed(x, fixed):
+    def restricted(y):
+        return k.native_x13_estimated_fit(
+            y, template="RSA0", start_year=1949, start_month=1,
+            control=dict(orders=[0, 1, 1, 0, 1, 1], fixed_coefficients=fixed))
+    result = k.native_x13_refresh(air, restricted(x))
+    current = restricted(air)
+    pair = result["arima"]["ma"] + result["arima"]["sma"]
+    if (result["structure"]["fixed_coefficients"] != fixed or
+            any(a != b for a, b in zip(pair, fixed, strict=True) if b is not None) or
+            pair != current["coefficients"][1] + current["coefficients"][3] or
+            result["adjusted"] != current["finalSA"]):
+        raise ValueError("Refresh failed to reproduce the restricted fit")
+    return pair + result["adjusted"]
+
+
+restricted_values = [check_fixed(x, fixed)
+                     for fixed in ([-.5, -.5], [-.5, None])
+                     for x in (air, air[:132])]
+
 # The R checker reads these as little-endian binary64 to avoid rounding
 # the results to the precision used for display.
 groups = (fit["finalSA"], rows[0]["values"], fit["series_forecast_stdev"],
-          [wk[t]["p_value"] for t in tests], locked["adjusted"], fresh["finalSA"])
-if [len(x) for x in groups] != [108, 8, 8, 3, 144, 144]:
+          [wk[t]["p_value"] for t in tests], locked["adjusted"], fresh["finalSA"],
+          *restricted_values)
+if [len(x) for x in groups] != [108, 8, 8, 3, 144, 144] + [146] * 4:
     raise ValueError("Length mismatch")
 values = [v for group in groups for v in group]
 if not all(map(math.isfinite, values)):
