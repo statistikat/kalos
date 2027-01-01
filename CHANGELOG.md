@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Speed up least squares for seasonal models by skipping zero lags in
+  15-state monthly Kalman whitening and processing packed QR tails in
+  pairs. Both paths preserve the order of arithmetic within each column.
+
 - Report the model actually used for SEATS Wiener–Kolmogorov extraction.
   The result distinguishes parameter cutoffs from model approximation
   and added noise. See the [extraction contract](docs/contracts/seats-wk-extraction-contract.md).
