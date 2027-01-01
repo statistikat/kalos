@@ -1,8 +1,9 @@
 // Audit the quarterly airline model passed from TRAMO to SEATS. The two
-// boundaries act on the same fit, after estimation and before extraction.
+// extractions use different boundaries but the same fit at each endpoint.
+#include <kalos/seats_extract_wk.hpp>
 #include <kalos/tramo_fit.hpp>
 #include <kalos/tramo_seats_bridge.hpp>
-#include <kalos/tramo_seats_model_validator.hpp>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -22,7 +23,9 @@ int main(int argc, char** argv) try {
 
     std::ofstream out(argv[2]);
     out << "scale,n,boundary,cut_off,model_changed,theta_initial,theta_final,"
-           "btheta_initial,btheta_final\n" << std::hexfloat;
+           "btheta_initial,btheta_final,model_approximated,noisy_model_used,"
+           "mean_correction,innovation_variance,noise_variance\n" << std::hexfloat;
+    const std::array<int, 6> airline{0, 1, 1, 0, 1, 1};
     for (bool logs : {false, true}) {
         kalos::TramoFitControl options;
         if (logs) options.transform = kalos::tramo_transform_function::log;
@@ -38,23 +41,26 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error("Expected the quarterly airline model");
             for (double boundary : {0.95, 0.99}) {
                 model.xl = boundary;
-                const auto effective = kalos::validate_tramo_seats_model(model);
-                // This validator stops before any approximation. Only a
-                // successful direct decomposition identifies the final model.
-                if (effective.approximation_required || effective.model_changed ||
-                    effective.noisy_model_used || !effective.variance_max_ok)
-                    throw std::runtime_error("SEATS requires approximation or model substitution");
-                if (effective.theta.size() != 1 || effective.btheta.size() != 1)
-                    throw std::runtime_error("Unexpected change in MA orders");
+                const auto result = kalos::seats_extract_wk(model);
+                if (result.fact("status") != "ok" || !result.effective_model)
+                    throw std::runtime_error("SEATS extraction failed");
+                // This is the model used for extraction, including any retries.
+                const auto& effective = *result.effective_model;
+                if (effective.period != 4 || effective.orders() != airline || effective.log != logs ||
+                    result.effective_forecast != 8 || result.effective_backcast != 0)
+                    throw std::runtime_error("Unexpected quarterly extraction model or horizon");
                 out << (logs ? "log" : "level") << ',' << n << ',' << boundary << ','
-                    << effective.parameters_cut_off << ',' << effective.model_changed << ','
+                    << result.parameters_cut_off << ',' << result.model_changed << ','
                     << model.theta[0] << ',' << effective.theta[0] << ','
-                    << model.btheta[0] << ',' << effective.btheta[0] << '\n';
+                    << model.btheta[0] << ',' << effective.btheta[0] << ','
+                    << result.model_approximated << ',' << result.noisy_model_used << ','
+                    << effective.mean_correction << ',' << effective.innovation_variance << ','
+                    << effective.noise_variance << '\n';
             }
         }
     }
     out.close();
-    if (!out) throw std::runtime_error("Cannot write the SEATS validation record");
+    if (!out) throw std::runtime_error("Cannot write the SEATS extraction record");
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

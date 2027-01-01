@@ -1,11 +1,14 @@
-# The standalone fit calls the public SEATS validator before decomposition.
+# The standalone fit runs SEATS through extraction, including any retries.
 # Its intermediate file uses hexadecimal doubles for lossless transfer.
 invisible(run(executable("extraction"), c("outputs/gas.txt", "build/extraction.csv")))
 records <- read.csv("build/extraction.csv", stringsAsFactors = FALSE)
-stopifnot(nrow(records) == 160L, all(records$cut_off %in% 0:1),
-          all(records$model_changed == 0L))
-records$cut_off <- as.logical(records$cut_off)
-records$model_changed <- as.logical(records$model_changed)
+for (flag in c("cut_off", "model_changed", "model_approximated", "noisy_model_used", "mean_correction")) {
+  stopifnot(flag %in% names(records), all(records[[flag]] %in% 0:1))
+  records[[flag]] <- as.logical(records[[flag]])
+}
+stopifnot(nrow(records) == 160L,
+          identical(records$model_changed, records$model_approximated | records$noisy_model_used),
+          !any(records$model_changed), all(records$noise_variance == 0))
 records$quarter <- sprintf("%d-Q%d", 1960L + (records$n - 1L) %/% 4L,
                            1L + (records$n - 1L) %% 4L)
 
@@ -34,20 +37,38 @@ audit <- function(scale, boundary) {
   stopifnot(identical(rows$n, 69:108))
   control <- list(seats = list(ma_boundary = boundary))
   if (scale == "log") control$transform <- "log"
-  one <- function(n) {
+  one <- function(i) {
+    n <- rows$n[i]
     x <- window(UKgas, end = time(UKgas)[n])
     fit <- rkalos::native_tramoseats_fit(x, "RSA0", forecast = 8L, control = control)
-    stopifnot(fit$status == "ok", identical(fit$model_changed, FALSE),
+    effective <- fit$effective_model
+    stopifnot(fit$status == "ok", identical(effective$period, 4L),
+              identical(fit$effective_forecast, 8L), identical(fit$effective_backcast, 0L),
+              identical(fit$parameters_cut_off, rows$cut_off[i]),
+              identical(fit$model_changed, rows$model_changed[i]),
+              identical(fit$model_approximated, rows$model_approximated[i]),
+              identical(fit$noisy_model_used, rows$noisy_model_used[i]),
               identical(fit$model$log, scale == "log"),
-              identical(unname(fit$model$orders), c(0L, 1L, 1L, 0L, 1L, 1L)))
-    c(fit$model$theta, fit$model$btheta, fit$finalSA[n], fit$finalSA[n - 8L])
+              identical(effective$log, fit$model$log),
+              identical(effective$mean_correction, rows$mean_correction[i]),
+              identical(unname(fit$model$orders), c(0L, 1L, 1L, 0L, 1L, 1L)),
+              identical(unlist(effective[names(fit$model$orders)]), fit$model$orders),
+              !length(effective$phi), !length(effective$bphi))
+    actual <- c(fit$model$theta, fit$model$btheta, effective$theta, effective$btheta,
+                effective$innovation_variance, effective$noise_variance)
+    expected <- c(rows$theta_initial[i], rows$btheta_initial[i], rows$theta_final[i],
+                  rows$btheta_final[i], rows$innovation_variance[i], rows$noise_variance[i])
+    stopifnot(length(actual) == 6L, length(expected) == 6L, all(is.finite(actual)),
+              all(abs(actual - expected) <= tolerance * pmax(1, abs(actual))))
+    c(fit$finalSA[n], fit$finalSA[n - 8L])
   }
-  estimates <- vapply(rows$n, one, numeric(4))
-  stopifnot(max(abs(estimates[1, ] - rows$theta_initial)) <= tolerance,
-            max(abs(estimates[2, ] - rows$btheta_initial)) <= tolerance,
-            all(is.finite(estimates)))
-  rows$initial_sa <- estimates[3, ]
-  rows$later_sa <- c(estimates[4, 9:40], rep(NA_real_, 8))
+  estimates <- vapply(seq_len(nrow(rows)), one, numeric(2))
+  stopifnot(all(is.finite(estimates)))
+  # Keep the published table focused on the two decisions and MA pairs.
+  rows[c("model_approximated", "noisy_model_used", "mean_correction",
+         "innovation_variance", "noise_variance")] <- NULL
+  rows$initial_sa <- estimates[1, ]
+  rows$later_sa <- c(estimates[2, 9:40], rep(NA_real_, 8))
   rows$revision_8 <- rows$later_sa - rows$initial_sa
   if (boundary == .95) {
     original <- if (scale == "log") series$logchanges else series$changes

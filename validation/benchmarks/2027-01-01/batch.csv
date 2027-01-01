@@ -1,0 +1,11 @@
+provider,mode,workers,seconds,speedup
+R BLAS,scalar,1,32.212,1.0
+R BLAS,batch,1,32.832,0.9811
+R BLAS,batch,2,22.515,1.4307
+R BLAS,batch,4,17.932,1.7963
+R BLAS,batch,5,17.445,1.8465
+R BLAS,batch,6,16.969,1.8983
+R BLAS,batch,8,16.349,1.9703
+OpenBLAS,scalar,1,29.952,1.0
+OpenBLAS,batch,6,16.066,1.8643
+OpenBLAS,batch,8,15.756,1.901

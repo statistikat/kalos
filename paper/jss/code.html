@@ -342,7 +342,7 @@ quarterly filter and complete adjustment</h2>
 ## [1] &quot;0.1.0&quot;
 ## 
 ## $commit
-## [1] &quot;75d7b8b907dd3e984164c703749be64eff65ece4&quot;
+## [1] &quot;452cd43443fb423925d4232a5be135250f67a805&quot;
 ## 
 ## $provider
 ## [1] &quot;R-configured BLAS/LAPACK&quot;
@@ -371,11 +371,11 @@ quarterly filter and complete adjustment</h2>
 <pre><code>## log 100 010
 ## 720.64 1229.15
 ## estimate_tramo_tr0: frequency must be 4 or 12
-## Kalos 0.1.0 06891353db4245204d9e128770545f37807aa89e</code></pre>
+## Kalos 0.1.0 452cd43443fb423925d4232a5be135250f67a805</code></pre>
 <div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(adjust, <span class="at">sep =</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>, <span class="at">file =</span> environment_file, <span class="at">append =</span> <span class="cn">TRUE</span>)</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">length</span>(adjust) <span class="sc">==</span> <span class="dv">4</span><span class="dt">L</span>, adjust[<span class="dv">1</span>] <span class="sc">==</span> <span class="st">&quot;log 100 010&quot;</span>,</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>          <span class="fu">grepl</span>(<span class="st">&quot;frequency must be 4 or 12&quot;</span>, adjust[<span class="dv">3</span>]),</span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>          <span class="fu">grepl</span>(<span class="st">&quot;06891353db4245204d9e128770545f37807aa89e&quot;</span>, adjust[<span class="dv">4</span>], <span class="at">fixed =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>          <span class="fu">grepl</span>(core<span class="sc">$</span>commit, adjust[<span class="dv">4</span>], <span class="at">fixed =</span> <span class="cn">TRUE</span>))</span>
 <span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>src <span class="ot">&lt;-</span> <span class="fu">readLines</span>(<span class="st">&quot;examples/cpp/adjust.cpp&quot;</span>)</span>
 <span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="fu">listing</span>(<span class="st">&quot;adjust&quot;</span>, <span class="fu">sub</span>(<span class="st">&quot;^    &quot;</span>, <span class="st">&quot;&quot;</span>, src[<span class="fu">region</span>(src, <span class="st">&quot;adjust&quot;</span>)]), adjust[<span class="dv">1</span><span class="sc">:</span><span class="dv">2</span>])</span>
 <span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(<span class="fu">c</span>(cpp, adjust), <span class="st">&quot;outputs/cpp.txt&quot;</span>)</span></code></pre></div>
@@ -402,7 +402,7 @@ and air passengers in Python</h2>
 ## 480.1063 472.5261
 ## -952.991751
 ## Mapping rejected
-## 3.12.16 {&#39;version&#39;: &#39;0.1.0&#39;, &#39;commit&#39;: &#39;75d7b8b907dd3e984164c703749be64eff65ece4&#39;, &#39;provider&#39;: &#39;OpenBLAS&#39;, &#39;provider_linkage&#39;: &#39;external&#39;, &#39;provider_version&#39;: &#39;OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP neoversen1 MAX_THREADS=56&#39;, &#39;blas_integer_bits&#39;: 32, &#39;openmp&#39;: True}</code></pre>
+## 3.12.16 {&#39;version&#39;: &#39;0.1.0&#39;, &#39;commit&#39;: &#39;452cd43443fb423925d4232a5be135250f67a805&#39;, &#39;provider&#39;: &#39;OpenBLAS&#39;, &#39;provider_linkage&#39;: &#39;external&#39;, &#39;provider_version&#39;: &#39;OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP neoversen1 MAX_THREADS=56&#39;, &#39;blas_integer_bits&#39;: 32, &#39;openmp&#39;: True}</code></pre>
 <div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(py, <span class="st">&quot;outputs/python.txt&quot;</span>)</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">identical</span>(py[<span class="dv">1</span>], cpp), <span class="fu">identical</span>(<span class="fu">readLines</span>(<span class="st">&quot;outputs/series.txt&quot;</span>)[<span class="dv">1</span>], cpp),</span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>          <span class="fu">any</span>(<span class="fu">grepl</span>(core<span class="sc">$</span>commit, py, <span class="at">fixed =</span> <span class="cn">TRUE</span>)))</span>

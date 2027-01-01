@@ -412,14 +412,16 @@ criterion survives the change. These overlapping revisions are dependent.
 Truncating a single series also omits corrections to the raw data
 between releases.
 
-The replication calls \code{validate_tramo_seats_model()} in
-\proglang{C++} and records the fitted and effective coefficients,
-the two decisions and the dates in \code{outputs/extraction.csv}.
-At the default boundary, both flags agree with the corresponding
-\proglang{JDemetra+} decomposition at every endpoint on both scales.
-The program stops if an approximation is required. In that case the
-validated coefficients alone would no longer identify the model used
-for extraction.
+The replication calls \code{seats_extract_wk()} in \proglang{C++} and
+compares its \code{effective_model} with the one returned by
+\code{native_tramoseats_fit()} in \proglang{R} for all 160 extractions.
+This field identifies the model used after any retries.
+The flag \code{parameters_cut_off} records whether SEATS limited a
+coefficient. The flag \code{model_changed} records replacement by
+approximation or by adding noise. The file \code{outputs/extraction.csv} gives both decisions and
+the fitted and effective coefficients at each date. At the default
+boundary, both flags agree with \proglang{JDemetra+} at every endpoint
+on both scales.
 
 \section{Updating a monthly adjustment}\label{sec:refresh}
 
@@ -963,15 +965,14 @@ tree. Running the comparisons from the supplied data requires no
 regenerate the reference results independently.
 
 We used \proglang{R} 4.6.2 and \proglang{Python} 3.12.16 on an
-Arm-based macOS system. The archive uses \pkg{Kalos} revision
-\code{0689135} with the revised paper, \pkg{rkalos} revision
-\code{2b370dd} and \pkg{pykalos} revision \code{3e35eec} with
-the coefficient refresh fixes, and \pkg{persephone3} revision
-\code{7b1a5ba} from the \code{rkalos_backend} branch with the
-contributing-grade accessor. The archive manifest identifies the
-exact files used. Both bindings contain core
-revision \code{75d7b8b}. Its computational sources are identical to
-those in the standalone build. We used the BLAS and LAPACK libraries
+Arm-based macOS system. The standalone examples and both
+bindings use \pkg{Kalos} revision \code{452cd43}. The archive contains
+\pkg{rkalos} revision \code{1971315}, \pkg{pykalos} based on
+\code{67d2da2} with the same estimation window and extraction
+updates, and \pkg{persephone3} based on \code{b1faa2c} from the
+\code{rkalos_backend} branch with the updated dependency and template
+checks. The archive manifest identifies the exact files used.
+We used the BLAS and LAPACK libraries
 shipped with \proglang{R} for \pkg{rkalos}, and \pkg{OpenBLAS} 0.3.34
 \citep{openblas} for the standalone examples and \pkg{pykalos}.
 We requested one worker per calculation.
