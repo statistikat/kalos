@@ -9,6 +9,7 @@
 #include "kalos/detail/hostlineage.hpp"
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -541,6 +542,12 @@ DiffuseLikelihood filter(const MaskedSeries& series, const DiffuseStateSpace& mo
         }
     }
     bool observation_null_certified = false;
+    // Regression whitening requests gains using a zero response. Under
+    // round-to-nearest, adding any signed zero innovation times a finite gain
+    // to +0 leaves +0. The transition dot products also start at +0.
+    // Keep every covariance, diffuse-rank and missing-observation step.
+    bool zero_state = finite_factor && save_gains && std::fegetround() == FE_TONEAREST &&
+        std::all_of(state.begin(), state.end(), [](double x) { return x == 0 && !std::signbit(x); });
     for (std::size_t t = 0; t < n; ++t) {
         if ((t & 31U) == 0) checkpoint(interrupt);
         rank_before[t] = basis.columns;
@@ -695,12 +702,13 @@ DiffuseLikelihood filter(const MaskedSeries& series, const DiffuseStateSpace& mo
                 update_kind[t] = 2;
             }
             if (save_gains) std::copy(gain.begin(), gain.end(), observation_gains.begin() + static_cast<std::ptrdiff_t>(m * t));
-            // Case E3b: the state additions stay m-long in every route. The
-            // r-long form (dossier stage-4 probe) measured zero gain and
-            // would leave a sign-of-zero residual on a -0.0 coordinate; the
-            // m-long loop is bit-identical to the full path BY CONSTRUCTION
-            // for O(m) long-double FMAs.
-            for (std::size_t i = 0; i < m; ++i) state[i] = checked(static_cast<long double>(state[i]) + static_cast<long double>(gain[i]) * innovation);
+            // Once an innovation is nonzero, update all m entries, including
+            // signed zeros in the history tail, for the rest of the filter.
+            if (innovation != 0) zero_state = false;
+            if (!zero_state) {
+                for (std::size_t i = 0; i < m; ++i)
+                    state[i] = checked(static_cast<long double>(state[i]) + static_cast<long double>(gain[i]) * innovation);
+            }
             observation_null_certified = true;
             if (stable_history) stable_history->observe(static_cast<std::uint64_t>(t) + 1, interrupt);
         }
@@ -714,7 +722,7 @@ DiffuseLikelihood filter(const MaskedSeries& series, const DiffuseStateSpace& mo
         if (t + 1 < n) {
             if (history) history->advance();
             observation_null_certified = observation_null_certified && scalar_transition;
-            if (d4_state == 2 && d4_block_state) {
+            if (!zero_state && d4_state == 2 && d4_block_state) {
                 // Case E1 (block-structured state advance): bit-identical to
                 // product(model.transition, state) under the companion-shape
                 // witness verified at the switch. Stationary rows of the
@@ -741,7 +749,7 @@ DiffuseLikelihood filter(const MaskedSeries& series, const DiffuseStateSpace& mo
                 }
                 for (std::size_t i = d4_r + 1; i < m; ++i) d4_state_scratch[i] = state[i - 1];
                 state.swap(d4_state_scratch);
-            } else {
+            } else if (!zero_state) {
                 state = product(model.transition, state);
             }
             if (d4_state == 2) {
