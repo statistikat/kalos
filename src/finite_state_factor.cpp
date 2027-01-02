@@ -159,10 +159,28 @@ void FiniteStateFactor::observation_loading_into(const std::vector<double>& z,
     for (const auto value : z) if (!std::isfinite(value)) throw std::invalid_argument("finite state observation coefficients must be finite");
     out.assign(m, 0);
     const auto& fv = factor_.values();
+    // In a canonical SARIMA model z contains just a few nonzero lags.
+    // Retain their original order. A skipped product is a signed zero
+    // added to an accumulator that starts at +0.
+    std::array<std::size_t, max_states> indices;
+    std::size_t active = 0;
+    if (std::fegetround() == FE_TONEAREST) {
+        for (std::size_t i = 0; i < m; ++i)
+            if (z[i] != 0) indices[active++] = i;
+    } else {
+        active = m;
+    }
     for (std::size_t j = 0; j < m; ++j) {
         checkpoint(interrupt);
         long double value = 0;
-        for (std::size_t i = 0; i < m; ++i) value += static_cast<long double>(z[i]) * fv[i + m * j];
+        if (active < m / 2) {
+            for (std::size_t k = 0; k < active; ++k) {
+                const auto i = indices[k];
+                value += static_cast<long double>(z[i]) * fv[i + m * j];
+            }
+        } else {
+            for (std::size_t i = 0; i < m; ++i) value += static_cast<long double>(z[i]) * fv[i + m * j];
+        }
         out[j] = checked(value);
     }
 }
@@ -200,10 +218,14 @@ void FiniteStateFactor::observation_into(const std::vector<double>& z, double h,
     for (const auto value : loading) norm = checked(kalos::detail::glibc_hypot(norm, value));
     variance = checked(static_cast<long double>(norm) * norm);
     if (norm != 0 && variance == 0) throw std::underflow_error("finite innovation variance underflows");
-    pz.assign(m, 0);
+    // Every QR stores R' with a zero upper triangle. The initial eigenvector
+    // factor, by contrast, can be dense.
+    const bool triangular = compression_count_ != 0 && std::fegetround() == FE_TONEAREST;
+    pz.resize(m);
     for (std::size_t i = 0; i < m; ++i) {
         long double value = 0;
-        for (std::size_t j = 0; j < m; ++j) value += static_cast<long double>(fv[i + m * j]) * loading[j];
+        const auto end = triangular ? i + 1 : m;
+        for (std::size_t j = 0; j < end; ++j) value += static_cast<long double>(fv[i + m * j]) * loading[j];
         pz[i] = checked(value);
     }
 }
@@ -236,14 +258,12 @@ void FiniteStateFactor::compress_transpose(std::size_t rows, const Interrupt& in
     checkpoint(interrupt);
     if (info != 0) throw std::runtime_error("finite state QR compression failed");
     // vbuf adoption (ruling 2026-11-29): reuse factor_'s storage directly.
-    // The lower triangle of the fresh R depends only on qr_input_ (not on
-    // the old factor_), and the strict upper triangle is zero-filled exactly
-    // as the fresh matrix's default-initialised storage
-    // (DenseMatrix(m, m) is values_(rows * columns, 0.0)), so the resulting
-    // bits are unchanged and the per-compression DenseMatrix acquisition is
-    // elided.
+    // The first QR clears the upper triangle of the dense eigenvector
+    // factor. Subsequent QR steps only write the lower triangle. A
+    // reduction to the stationary block also initializes the upper triangle
+    // to +0, so no additional clearing is needed.
     auto& result_values = factor_.values();
-    std::fill(result_values.begin(), result_values.end(), 0.0);
+    if (compression_count_ == 0) std::fill(result_values.begin(), result_values.end(), 0.0);
     for (std::size_t j = 0; j < m; ++j) {
         for (std::size_t i = j; i < m; ++i) result_values[i + m * j] = checked(qr_input_[j + rows * i]);
     }
@@ -326,27 +346,38 @@ void FiniteStateFactor::predict(const FiniteStatePrediction& prediction, const I
     const auto& disturbance = noise_loading.values();
     const auto rows = m + noise_loading.columns();
     qr_input_.resize(rows * m);
-    const bool triangular = post_pivot_rebuild_count_ != 0 && std::fegetround() == FE_TONEAREST;
+    const bool triangular = (compression_count_ != 0 || post_pivot_rebuild_count_ != 0) &&
+        std::fegetround() == FE_TONEAREST;
     for (std::size_t i = 0; i < m; ++i) {
         checkpoint(interrupt);
         const auto first = prediction.row_offsets_[i], last = prediction.row_offsets_[i + 1];
-        // After reduction C is lower triangular. No transition term in
+        // After the first compression C is lower triangular, even if a gap
+        // prevents reduction to the stationary block. No transition term in
         // this row can reach a column past its largest source row.
         const auto active = triangular ? (first == last ? 0 : prediction.entries_[last - 1].column + 1) : m;
         auto* column = qr_input_.data() + rows * i;
-        for (std::size_t j = 0; j < active; ++j) {
-            long double value = 0;
-            for (std::size_t pos = first; pos < last; ++pos) {
-                const auto& entry = prediction.entries_[pos];
-                value += static_cast<long double>(entry.value) * factor_values[entry.column + j * m];
+        if (last == first + 1 && prediction.entries_[first].value == 1) {
+            // Shift rows have a single unit coefficient. Preserve the
+            // initial addition, including the sign of a zero result.
+            const auto source = prediction.entries_[first].column;
+            for (std::size_t j = 0; j < active; ++j)
+                column[j] = checked(0.0L + factor_values[source + j * m]);
+        } else {
+            for (std::size_t j = 0; j < active; ++j) {
+                long double value = 0;
+                for (std::size_t pos = first; pos < last; ++pos) {
+                    const auto& entry = prediction.entries_[pos];
+                    value += static_cast<long double>(entry.value) * factor_values[entry.column + j * m];
+                }
+                column[j] = checked(value);
             }
-            column[j] = checked(value);
         }
         std::fill(column + active, column + m, 0.0);
         for (std::size_t j = 0; j < noise_loading.columns(); ++j)
             column[m + j] = disturbance[i + m * j];
     }
-    compress_transpose(rows, interrupt, triangular && prediction.single_noise_hessenberg_ ?
+    compress_transpose(rows, interrupt, triangular && post_pivot_rebuild_count_ != 0 &&
+        prediction.single_noise_hessenberg_ ?
         Compression::prediction_hessenberg : Compression::general);
 }
 

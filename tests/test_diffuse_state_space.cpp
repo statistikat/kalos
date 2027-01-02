@@ -60,9 +60,67 @@ void check_hessenberg_prediction_qr() {
     assert(std::signbit(outside_range.back()));
 }
 
+void check_regression_whitening() {
+    using namespace kalos;
+    const auto same_bits = [](const std::vector<double>& a, const std::vector<double>& b) {
+        return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(double)) == 0;
+    };
+
+    // Compare the sparse projection with the general dense implementation
+    // before QR, after compression and after repeated shift predictions.
+    constexpr std::size_t n = 8;
+    DenseMatrix prior(n, n), shift(n, n), noise(n, 1);
+    for (std::size_t i = 0; i < n; ++i) {
+        prior(i, i) = 2 + i;
+        if (i > 0) {
+            shift(i, i - 1) = 1;
+            prior(i - 1, i) = prior(i, i - 1) = -.25;
+        }
+    }
+    shift(0, 0) = .25;
+    shift(0, 3) = -.125;
+    noise(0, 0) = 1;
+    const std::vector<double> z{1, -0.0, 0, -.5, 0, 0, .125, 0};
+    detail::FiniteStateFactor factor(prior);
+    for (int step = 0; step < 12; ++step) {
+        const auto dense = factor.observation(z, .25);
+        std::vector<double> pz, loading;
+        long double variance;
+        factor.observation_into(z, .25, variance, pz, loading, {});
+        assert(variance == dense.variance && same_bits(pz, dense.pz));
+        if (step % 3 != 1) {
+            for (auto& v : pz) v /= dense.variance;
+            factor.update_from_loading(pz, loading, .25, {});
+        }
+        factor.predict(shift, noise);
+    }
+
+    // Saving gains is the regression path. Without it the same zero state
+    // goes through the full recurrence, including the first nonzero input.
+    for (int period : {4, 12}) for (bool gap : {false, true}) for (bool impulse : {false, true}) {
+        MaskedSeries x{std::vector<double>(72, 0), std::vector<std::uint8_t>(72, 0)};
+        x.values[4] = -0.0;
+        if (gap) x.missing[29] = 1;
+        if (impulse) x.values[30] = -2.25;
+        auto run = [&](bool gains) {
+            return sarima_innovations(x, {}, {-.4}, {}, {-.65}, period, 1, 1, 0, 1, {}, gains).likelihood;
+        };
+        const auto a = run(false), b = run(true);
+        assert(!b.observation_gains.empty());
+        assert(b.numerics.post_pivot_route == (gap ? 3U : 2U));
+        assert(same_bits(a.predictions, b.predictions));
+        assert(same_bits(a.innovations.values, b.innovations.values));
+        assert(same_bits(a.finite_variances, b.finite_variances));
+        assert(same_bits(a.final_state, b.final_state));
+        assert(same_bits(a.final_finite_covariance.values(), b.final_finite_covariance.values()));
+        assert(a.update_kind == b.update_kind && a.fixed_log_likelihood == b.fixed_log_likelihood);
+    }
+}
+
 int main() {
     using namespace kalos;
     check_hessenberg_prediction_qr();
+    check_regression_whitening();
     // A singular proper covariance must retain its nonzero direction through
     // conditioning and prediction. Expectations below are direct 2x2 Gaussian
     // identities for P = [2,1]'[2,1], z=[1,.5], and H=.25.

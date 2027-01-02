@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reduce work in fixed-order SARIMA regression fits. The filter skips
+  zero-state propagation during whitening and uses the triangular factor
+  after QR even when a gap requires the full state. The order of nonzero
+  products, optimizer evaluations and missing-value decisions is unchanged.
+
 - Speed up least squares for seasonal models by skipping zero lags in
   15-state monthly Kalman whitening and processing packed QR tails in
   pairs. Both paths preserve the order of arithmetic within each column.
